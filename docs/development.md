@@ -12,7 +12,7 @@ composer test
 composer validate --strict
 ```
 
-Orchestra Testbench boots a Laravel application for the package tests. These cover custom-event dispatch, the page-view response filter, Redis failure during capture, and safe replay of a database batch. Testbench registers the provider directly for these tests. Verify Composer Package Discovery from a host application when changing the package metadata or service provider.
+Orchestra Testbench boots a Laravel application for the package tests. These cover route inclusion and exclusion, the page-view response filter, Redis failure during capture, custom events, and safe replay of a database batch. Testbench registers the provider directly for these tests. Verify Composer Package Discovery from a host application when changing the package metadata or service provider.
 
 ## Work with Laradigi
 
@@ -41,11 +41,14 @@ Run these commands from the host application:
 
 ```sh
 composer show piiizzzaaa/laravel-glance
+php artisan glance:routes
 php artisan route:list --name=glance.preview -v
 GLANCE_PATH=admin/analytics php artisan route:list --name=glance.preview -v
 ```
 
 Run the temporary path check with configuration and route caches cleared. If the host uses caches, rebuild them after configuring the permanent path. Verify that the CMS link uses the named route, a guest is redirected to login, a signed-in non-admin is denied, and a CMS admin can open the page. Verify the default and custom paths after changes to routing.
+
+After editing the [inclusion and exclusion rules](../README.md#include-or-exclude-routes-and-groups), check an included public route, an excluded route and the dashboard itself with `glance:routes`. In Laradigi, `/cms` and `/cms/browse` are useful checks for a path exclusion. Visit an eligible route and refresh the dashboard after the worker flushes. The command reports eligibility before a request. Counting also depends on the response being successful HTML.
 
 ## Troubleshooting
 
@@ -56,6 +59,7 @@ Run the temporary path check with configuration and route caches cleared. If the
 | The CMS link is missing | Confirm the named route is registered and the signed-in user passes the `viewGlance` gate. |
 | The preview navigates to login | Open it using the same host and port as the signed-in Laradigi session. |
 | The page still uses the old URL | Check `glance.path` and regenerate configuration and route caches. Reload Octane workers if applicable. |
-| The page-view counter is blank or stays at zero | Check the migration, recording switch and Redis connection. Visit the instrumented home route and confirm `glance:work` is running successfully. |
+| The page-view counter is blank or stays at zero | Check the migration, recording switch and Redis connection. Confirm the route is eligible with `php artisan glance:routes` and that `glance:work` is running successfully. |
+| An included route is still skipped | Check for a matching exclusion by name, path or group. Use the group ID from config and refresh any configuration cache. |
 
 If you need to publish the package configuration, run `php artisan glance:install` in the host app. It preserves any existing `config/glance.php`.

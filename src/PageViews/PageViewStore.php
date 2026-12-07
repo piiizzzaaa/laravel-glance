@@ -6,7 +6,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
 
@@ -67,15 +66,13 @@ final class PageViewStore
             $views = (int) $row->views;
             $report[$row->day]['total'] += $views;
 
-            foreach ($groups as $label => $patterns) {
-                if (Str::is($patterns, $row->route)) {
-                    $report[$row->day]['groups'][$label] += $views;
+            $group = RouteGroups::matchGroup($row->route, $groups);
 
-                    continue 2;
-                }
+            if ($group === null) {
+                $report[$row->day]['ungrouped'] += $views;
+            } else {
+                $report[$row->day]['groups'][$group] += $views;
             }
-
-            $report[$row->day]['ungrouped'] += $views;
         }
 
         return $report;

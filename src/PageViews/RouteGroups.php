@@ -10,6 +10,20 @@ use Laravel\Pulse\PulseServiceProvider;
 final class RouteGroups
 {
     /**
+     * @param  array<string, list<string>>  $groups
+     */
+    public static function matchGroup(string $route, array $groups): ?string
+    {
+        foreach ($groups as $group => $patterns) {
+            if (Str::is($patterns, $route)) {
+                return (string) $group;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @return array<string, list<string>>
      */
     public function patterns(): array

@@ -19,6 +19,9 @@ Glance is installed into a Laravel host through Composer. Keep the package indep
 | Environment variable | Config key | Default | Effect |
 | --- | --- | --- | --- |
 | `GLANCE_ENABLED` | `glance.enabled` | `false` | Enables custom-event dispatch and page-view collection. |
+| `GLANCE_PAGE_VIEW_MODE` | `glance.page_view_mode` | `automatic` | Considers public web routes automatically. `manual` requires an inclusion rule or explicit middleware. |
+| Set in host config | `glance.page_view_include_routes`, `glance.page_view_include_paths`, `glance.page_view_include_groups` | `[]` | When any list is populated, only matching routes and routes with explicit middleware are eligible. |
+| Set in host config | `glance.page_view_exclude_routes`, `glance.page_view_exclude_paths`, `glance.page_view_exclude_groups` | `[]` | Excludes by route name, URI template or reporting group ID. Exclusions take precedence. |
 | `GLANCE_PREVIEW_ENABLED` | `glance.preview_enabled` | `false` | Loads the preview route and views. |
 | `GLANCE_PATH` | `glance.path` | `glance` | Mounts the preview at a path such as `/glance` or `/admin/analytics`. |
 | `GLANCE_REDIS_CONNECTION` | `glance.redis_connection` | `default` | Selects a named Laravel Redis connection. |
@@ -49,6 +52,8 @@ Configured numeric measurements are rounded up to bounded buckets before Redis. 
 
 ## Page-view ingestion
 
-For a successful HTML GET on a named route with `glance.pageview`, the middleware increments one Redis hash field identified by calendar day and route name. The worker atomically detaches the pending hash into a processing hash, writes the counts and batch ID in one database transaction, and removes that Redis batch after commit. If the worker retries a committed batch, its stored ID prevents a second increment. Redis persistence controls whether buffered counts survive a Redis restart.
+For an eligible successful HTML GET, Glance increments one Redis hash field identified by calendar day and route name. The automatic middleware is added to the Laravel `web` group. Explicit `glance.pageview` middleware or a matching inclusion rule can opt a named route in. The inclusion lists also apply outside the web group when configured. All entry points use the same host exclusions and record once when they overlap. `glance:routes` evaluates the same route policy before a request is made. The status and content type are checked when the app returns a response.
+
+The worker atomically detaches the pending hash into a processing hash, writes the counts and batch ID in one database transaction, and removes that Redis batch after commit. If the worker retries a committed batch, its stored ID prevents a second increment. Redis persistence controls whether buffered counts survive a Redis restart.
 
 The preview loads daily counters for today and the previous six calendar days in the application's timezone. It assigns each route to the first matching configured dashboard group, includes unmatched counts in the total, and fills missing days with zero. Grouping and the chart filter are applied at read time. Retention for batch receipts and aggregates, benchmarks and additional database validation remain open. [Roadmap](roadmap.md)

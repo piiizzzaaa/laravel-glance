@@ -3,6 +3,7 @@
 namespace Piiizzzaaa\Glance\Tests;
 
 use Illuminate\Redis\Connections\Connection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
 use Mockery;
@@ -45,6 +46,122 @@ final class PageViewsTest extends TestCase
         Redis::shouldReceive('connection')->once()->andThrow(new RuntimeException('Redis unavailable'));
 
         $this->get('/tracked')->assertOk()->assertSeeText('OK');
+    }
+
+    public function test_automatic_capture_tracks_public_web_routes_once_and_skips_internal_routes(): void
+    {
+        config([
+            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'session.driver' => 'array',
+            'glance.enabled' => true,
+            'glance.page_view_exclude_routes' => ['news.embargoed'],
+            'glance.page_view_exclude_paths' => ['/private/*'],
+        ]);
+        $this->travelTo(now()->setDate(2026, 12, 7)->setTime(12, 0));
+        Gate::define('view-documents', fn (?object $user): bool => true);
+        Route::middleware('web')->group(function (): void {
+            Route::get('/welcome', fn () => response('OK'))->name('welcome');
+            Route::get('/explicit', fn () => response('OK'))->middleware('glance.pageview')->name('explicit');
+            Route::get('/private/draft', fn () => response('OK'))->name('draft');
+            Route::get('/news/embargoed', fn () => response('OK'))->name('news.embargoed');
+            Route::get('/irregular', fn () => response('OK'))->middleware('can:view-documents')->name('documents');
+            Route::get('/admin/cms', fn () => response('OK'))->name('control-panel');
+            Route::get('/tool-panel', fn () => response('OK'))->name('filament.operations.pages.dashboard');
+            Route::get('/unnamed', fn () => response('OK'));
+            Route::get('/cached-unnamed', fn () => response('OK'))->name('generated::test');
+        });
+        Route::get('/outside-web', fn () => response('OK'))->name('outside');
+
+        $connection = Mockery::mock(Connection::class);
+        $connection->shouldReceive('hincrby')->once()->with('{glance:pageviews}:pending', '2026-12-07|welcome', 1);
+        $connection->shouldReceive('hincrby')->once()->with('{glance:pageviews}:pending', '2026-12-07|explicit', 1);
+        Redis::shouldReceive('connection')->twice()->with('default')->andReturn($connection);
+
+        foreach (['/welcome', '/explicit', '/private/draft', '/news/embargoed', '/irregular', '/admin/cms', '/tool-panel', '/unnamed', '/cached-unnamed', '/outside-web'] as $path) {
+            $this->get($path)->assertOk();
+        }
+
+        $this->get('/welcome', ['Sec-Purpose' => 'prefetch;prerender'])->assertOk();
+    }
+
+    public function test_manual_mode_tracks_only_explicit_middleware_and_respects_host_exclusions(): void
+    {
+        config([
+            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'session.driver' => 'array',
+            'glance.enabled' => true,
+            'glance.page_view_mode' => 'manual',
+            'glance.page_view_exclude_routes' => ['excluded'],
+        ]);
+        Route::middleware('web')->group(function (): void {
+            Route::get('/home', fn () => response('OK'))->name('home');
+            Route::get('/admin/allowed', fn () => response('OK'))->middleware('glance.pageview')->name('allowed');
+            Route::get('/excluded', fn () => response('OK'))->middleware('glance.pageview')->name('excluded');
+        });
+
+        $connection = Mockery::mock(Connection::class);
+        $connection->shouldReceive('hincrby')->once()->with('{glance:pageviews}:pending', now()->toDateString().'|allowed', 1);
+        Redis::shouldReceive('connection')->once()->with('default')->andReturn($connection);
+
+        $this->get('/home')->assertOk();
+        $this->get('/admin/allowed')->assertOk();
+        $this->get('/excluded')->assertOk();
+
+        $this->artisan('glance:routes')
+            ->expectsOutputToContain('Manual mode without opt-in')
+            ->expectsOutputToContain('Eligible (explicit middleware)')
+            ->expectsOutputToContain('Host exclusion')
+            ->assertSuccessful();
+    }
+
+    public function test_inclusion_lists_support_routes_paths_and_groups_and_yield_to_any_exclusion(): void
+    {
+        config([
+            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'session.driver' => 'array',
+            'glance.enabled' => true,
+            'glance.route_groups' => [
+                'reports' => ['reports.*'],
+                'restricted' => ['reports.private'],
+            ],
+            'glance.page_view_include_routes' => ['named'],
+            'glance.page_view_include_paths' => ['/read/*'],
+            'glance.page_view_include_groups' => ['reports'],
+            'glance.page_view_exclude_routes' => ['files.private'],
+            'glance.page_view_exclude_paths' => ['/cms', '/cms/*'],
+            'glance.page_view_exclude_groups' => ['restricted'],
+        ]);
+        Route::middleware('web')->group(function (): void {
+            Route::get('/named', fn () => response('OK'))->name('named');
+            Route::get('/read/a', fn () => response('OK'))->name('files.public');
+            Route::get('/read/b', fn () => response('OK'))->name('files.private');
+            Route::get('/other', fn () => response('OK'))->name('other');
+            Route::get('/cms/browse', fn () => response('OK'))->middleware('glance.pageview')->name('reports.legacy');
+            Route::get('/report/private', fn () => response('OK'))->middleware('glance.pageview')->name('reports.private');
+        });
+        Route::get('/panel/reports', fn () => response('OK'))->name('reports.public');
+
+        $day = now()->toDateString();
+        $connection = Mockery::mock(Connection::class);
+        $connection->shouldReceive('hincrby')->once()->with('{glance:pageviews}:pending', $day.'|named', 1);
+        $connection->shouldReceive('hincrby')->once()->with('{glance:pageviews}:pending', $day.'|files.public', 1);
+        $connection->shouldReceive('hincrby')->once()->with('{glance:pageviews}:pending', $day.'|reports.public', 1);
+        Redis::shouldReceive('connection')->times(3)->with('default')->andReturn($connection);
+
+        foreach (['/named', '/read/a', '/read/b', '/other', '/cms/browse', '/report/private'] as $path) {
+            $this->get($path)->assertOk();
+        }
+
+        config(['glance.page_view_mode' => 'manual']);
+        $this->get('/panel/reports')->assertOk();
+
+        $this->artisan('glance:routes')
+            ->expectsOutputToContain('Eligible (configured inclusion)')
+            ->expectsOutputToContain('Not on inclusion list')
+            ->expectsOutputToContain('Host exclusion (route name)')
+            ->expectsOutputToContain('Host exclusion (path)')
+            ->expectsOutputToContain('Host exclusion (group restricted)')
+            ->assertSuccessful();
     }
 
     public function test_applying_the_same_batch_again_keeps_the_daily_count(): void

@@ -2,12 +2,16 @@
 
 namespace Piiizzzaaa\Glance;
 
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\ServiceProvider;
 use Piiizzzaaa\Glance\Console\InstallCommand;
+use Piiizzzaaa\Glance\Console\RoutesCommand;
 use Piiizzzaaa\Glance\Console\WorkCommand;
 use Piiizzzaaa\Glance\Events\AnalyticsEvent;
 use Piiizzzaaa\Glance\Events\CountAnalyticsEvent;
 use Piiizzzaaa\Glance\Http\RecordPageView;
+use Piiizzzaaa\Glance\PageViews\PageViewPolicy;
 
 final class GlanceServiceProvider extends ServiceProvider
 {
@@ -20,6 +24,19 @@ final class GlanceServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->app['router']->aliasMiddleware('glance.pageview', RecordPageView::class);
+        $this->callAfterResolving(HttpKernel::class, function (HttpKernel $kernel): void {
+            if (! $kernel instanceof Kernel) {
+                return;
+            }
+
+            if (array_key_exists('web', $kernel->getMiddlewareGroups())) {
+                $kernel->appendMiddlewareToGroup('web', RecordPageView::class.':'.PageViewPolicy::AUTOMATIC);
+            }
+
+            if ($this->app->make(PageViewPolicy::class)->hasIncludeRules()) {
+                $kernel->pushMiddleware(RecordPageView::class.':'.PageViewPolicy::CONFIGURED);
+            }
+        });
         $this->app['events']->listen(AnalyticsEvent::class, CountAnalyticsEvent::class);
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'glance');
@@ -34,7 +51,7 @@ final class GlanceServiceProvider extends ServiceProvider
                 __DIR__.'/../config/glance.php' => $this->app->configPath('glance.php'),
             ], 'glance-config');
 
-            $this->commands([InstallCommand::class, WorkCommand::class]);
+            $this->commands([InstallCommand::class, WorkCommand::class, RoutesCommand::class]);
         }
     }
 }

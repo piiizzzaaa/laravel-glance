@@ -57,13 +57,46 @@ Run `php artisan migrate` to create the Glance aggregate tables. Configure a Red
 
 For a local Redis instance, follow the [Redis installation guide](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/).
 
-Apply the `glance.pageview` middleware to a named route that returns HTML. For example:
+Glance automatically considers named GET routes in Laravel's `web` group once recording is enabled. It counts successful HTML responses and skips requests marked for prefetching or prerendering. Common internal route names and paths, routes using the standard authentication or authorization middleware, and routes outside the web group are excluded from automatic capture.
+
+Run `php artisan glance:routes` to see eligibility, reporting groups, and the reason a route is skipped.
+
+Set `GLANCE_PAGE_VIEW_MODE=manual` to collect only explicitly included routes. Set this before upgrading an active installation if you want to keep its existing explicit route selection. Add the `glance.pageview` middleware to an individual route or Laravel route group to opt in explicitly. For example:
 
 ```php
 Route::get('/', HomeController::class)->middleware('glance.pageview')->name('home');
 ```
 
 Run `php artisan glance:work` to persist a buffered batch. For local development, `php artisan glance:work --watch` checks for new counts every five seconds. The preview shows today's persisted total in the app's timezone. Collection contributes only the calendar day and route name to the buffer. A request continues if its Redis write fails, and that page view is skipped.
+
+### Include or exclude routes and groups
+
+Put any of these lists in the host application's `config/glance.php`:
+
+| Match by | Include | Exclude |
+|---|---|---|
+| Named route or wildcard | `page_view_include_routes` | `page_view_exclude_routes` |
+| Path or wildcard matched against the route URI template | `page_view_include_paths` | `page_view_exclude_paths` |
+| Reporting group ID from `route_groups` or a detected package group | `page_view_include_groups` | `page_view_exclude_groups` |
+
+Use both entries to exclude `/cms` and all of its descendants:
+
+```php
+'page_view_exclude_paths' => ['/cms', '/cms/*'],
+```
+
+For an example inclusion list, select a single named route and an entire reporting group:
+
+```php
+'page_view_include_routes' => ['home'],
+'page_view_include_groups' => ['search'],
+```
+
+In this example, `search` is a group ID defined under `route_groups`. A group rule can also refer to the detected `pulse` or `filament` group.
+
+Inclusion lists combine with OR. Adding any inclusion rule limits collection to matching routes and routes with explicit `glance.pageview` middleware, including routes outside the default web group. Exclusions take precedence over all forms of inclusion. A group rule applies whenever a route matches that group's patterns, even if an earlier group is displayed in the dashboard. Use group IDs in these lists so translated labels can change independently.
+
+The rules apply to incoming requests. Previously collected totals remain visible. Refresh any host configuration cache after changing the rules, then inspect the selection with `php artisan glance:routes`.
 
 ### Route groups in the dashboard
 
@@ -77,7 +110,7 @@ Define reporting groups under `route_groups` in the host application's `config/g
 ],
 ```
 
-Each label lists exact route names or wildcard patterns. The first matching group gets the count. Routes without a match appear under **Ungrouped routes** once they have views. Group definitions are applied when the dashboard is rendered, including to previously stored counts. Use the middleware on individual routes or a Laravel route group to select which requests are captured.
+Each group lists exact route names or wildcard patterns. The first matching group gets the count. Routes without a match appear under **Ungrouped routes** once they have views. Group definitions are applied when the dashboard is rendered, including to previously stored counts.
 
 The seven-day chart includes today and shows zero for dates without page views. Its route group filter uses the same grouping rules as the daily summary.
 
