@@ -24,7 +24,32 @@ use Piiizzzaaa\Glance\Facades\Glance;
 Glance::record('download', ['format' => 'pdf']);
 ```
 
-The call dispatches an `AnalyticsEvent` through Laravel's event dispatcher when enabled. Custom-event storage is planned.
+The call dispatches an `AnalyticsEvent` through Laravel's event dispatcher when enabled. To count an event and show it on the dashboard, give it a label under `events` in the host application's `config/glance.php`:
+
+```php
+'events' => [
+    'pdf.download_started' => 'PDF downloads started',
+],
+```
+
+Run the package migrations and `glance:work` to persist daily totals. Glance aggregates the configured event names. Event properties remain available to Laravel listeners.
+
+To aggregate selected numeric properties, define them under `event_measurements` for the same event:
+
+```php
+'event_measurements' => [
+    'pdf.download_started' => [
+        'generation_ms' => [
+            'label' => 'PDF generation time',
+            'unit' => 's',
+            'divisor' => 1000,
+            'max' => 86400000,
+        ],
+    ],
+],
+```
+
+Send a non-negative integer in the named event property. `max` caps accepted values in their original unit. `divisor` converts them to the display unit. Glance stores daily bucket counts and shows estimated upper bounds for the median and p95. Run the new migration and restart the worker before sending measured events.
 
 ## Page views
 
@@ -54,6 +79,8 @@ Define reporting groups under `route_groups` in the host application's `config/g
 
 Each label lists exact route names or wildcard patterns. The first matching group gets the count. Routes without a match appear under **Ungrouped routes** once they have views. Group definitions are applied when the dashboard is rendered, including to previously stored counts. Use the middleware on individual routes or a Laravel route group to select which requests are captured.
 
+The seven-day chart includes today and shows zero for dates without page views. Its route group filter uses the same grouping rules as the daily summary.
+
 ## Preview
 
 Set `GLANCE_PREVIEW_ENABLED=true` and define a `viewGlance` gate in your application to make `/glance` available to authorized users. The preview reports the package and custom-event status.
@@ -63,6 +90,7 @@ Set `GLANCE_PATH=admin/analytics` in your application's environment to mount Gla
 ## Development
 
 - [Developer setup and Laradigi integration](docs/development.md)
+- [Product principles and defaults](docs/product-principles.md)
 - [Architecture and configuration reference](docs/architecture.md)
 - [Roadmap and open design decisions](docs/roadmap.md)
 

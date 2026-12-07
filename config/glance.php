@@ -7,4 +7,6 @@ return [
     'redis_connection' => env('GLANCE_REDIS_CONNECTION', 'default'),
     'redis_prefix' => env('GLANCE_REDIS_PREFIX', 'glance'),
     'route_groups' => [],
+    'events' => [],
+    'event_measurements' => [],
 ];

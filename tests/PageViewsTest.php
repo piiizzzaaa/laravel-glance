@@ -90,4 +90,34 @@ final class PageViewsTest extends TestCase
         ], $report);
         $this->assertSame($store->today(), $report['total']);
     }
+
+    public function test_daily_report_fills_empty_days_and_keeps_each_groups_daily_counts(): void
+    {
+        config(['database.default' => 'testing']);
+        $this->artisan('migrate')->assertSuccessful();
+        $this->travelTo(now()->setDate(2026, 12, 7)->setTime(12, 0));
+        $today = now()->toImmutable();
+        $store = app(PageViewStore::class);
+        $store->store('8c7d940f-7687-4098-8dcb-012e3a9c394a', [
+            '2026-11-30|home' => 80,
+            '2026-12-01|home' => 2,
+            '2026-12-01|search.index' => 4,
+            '2026-12-01|other' => 1,
+            '2026-12-07|search.index' => 3,
+            '2026-12-08|home' => 90,
+        ]);
+
+        $report = $store->dailyReport($today->subDays(6), $today, [
+            'Home' => ['home'],
+            'Search' => ['search.*'],
+        ]);
+
+        $this->assertSame([
+            '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04',
+            '2026-12-05', '2026-12-06', '2026-12-07',
+        ], array_keys($report));
+        $this->assertSame([7, 0, 0, 0, 0, 0, 3], array_column($report, 'total'));
+        $this->assertSame([4, 0, 0, 0, 0, 0, 3], array_column(array_column($report, 'groups'), 'Search'));
+        $this->assertSame(1, $report['2026-12-01']['ungrouped']);
+    }
 }

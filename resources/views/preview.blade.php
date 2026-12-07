@@ -24,6 +24,18 @@
         dd[data-active] { color: var(--accent); font-weight: 600; }
         section + section { margin-top: 1rem; }
         .metric { margin: 0; font-size: 2rem; font-weight: 700; }
+        .trend-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
+        .trend-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+        .trend-filter select, .trend-filter button { border: 1px solid var(--line); border-radius: .4rem; padding: .3rem .6rem; font: inherit; color: var(--text); background: var(--surface); }
+        .trend-filter button { cursor: pointer; }
+        .trend { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(.2rem, 2vw, 1rem); padding: 0; margin: 1rem 0 0; list-style: none; }
+        .trend li { display: grid; grid-template-rows: 1fr auto; text-align: center; }
+        .trend-column { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-height: 9rem; border-bottom: 1px solid var(--line); }
+        .trend-bar { width: min(60%, 2.5rem); height: var(--bar-height); max-height: 7rem; background: var(--accent); border-radius: .25rem .25rem 0 0; }
+        .trend time { padding-top: .35rem; font-size: .75rem; color: var(--muted); }
+        .measurement-table { width: 100%; border-collapse: collapse; }
+        .measurement-table th, .measurement-table td { border-top: 1px solid var(--line); padding: .6rem .25rem; text-align: left; }
+        .measurement-table :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
     </style>
 </head>
 <body>
@@ -37,6 +49,36 @@
             <h2 id="page-views">Page views today</h2>
             <p class="metric">{{ $pageViewsToday === null ? 'Awaiting migration' : number_format($pageViewsToday) }}</p>
         </section>
+        @if ($trend !== [])
+            <section aria-labelledby="page-views-trend">
+                <div class="trend-header">
+                    <h2 id="page-views-trend">Page views over the last 7 days</h2>
+                    @if ($groupLabels !== [])
+                        <form class="trend-filter" action="{{ route('glance.preview') }}" method="get">
+                            <label for="trend-group">Route group</label>
+                            <select id="trend-group" name="group">
+                                <option value="">All routes</option>
+                                @foreach ($groupLabels as $label)
+                                    <option value="{{ $label }}" @selected($selectedGroup === (string) $label)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <button type="submit">Apply</button>
+                        </form>
+                    @endif
+                </div>
+                <ul class="trend">
+                    @foreach ($trend as $date => $views)
+                        <li>
+                            <div class="trend-column">
+                                <span>{{ number_format($views) }}</span>
+                                <span class="trend-bar" aria-hidden="true" style="--bar-height: {{ 7 * $views / $trendMax }}rem"></span>
+                            </div>
+                            <time datetime="{{ $date }}">{{ \Carbon\CarbonImmutable::parse($date)->format('d M') }}</time>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
         @if ($groupReport !== null)
             <section aria-labelledby="route-groups">
                 <h2 id="route-groups">Page views by route group</h2>
@@ -54,6 +96,56 @@
                         </div>
                     @endif
                 </dl>
+            </section>
+        @endif
+        @if ($eventLabels !== [])
+            <section aria-labelledby="custom-events">
+                <h2 id="custom-events">Custom events today</h2>
+                @if ($eventCounts === null)
+                    <p>Awaiting migration</p>
+                @else
+                    <dl>
+                        @foreach ($eventLabels as $name => $label)
+                            <div>
+                                <dt>{{ $label }}</dt>
+                                <dd>{{ number_format($eventCounts[$name]) }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                @endif
+            </section>
+        @endif
+        @if ($eventMeasurements === null)
+            <section aria-labelledby="event-measurements">
+                <h2 id="event-measurements">Event measurements today</h2>
+                <p>Awaiting migration</p>
+            </section>
+        @elseif ($eventMeasurements !== [])
+            <section aria-labelledby="event-measurements">
+                <h2 id="event-measurements">Event measurements today</h2>
+                <table class="measurement-table" aria-describedby="estimate-note">
+                    <thead>
+                        <tr><th scope="col">Measurement</th><th scope="col">Samples</th><th scope="col">Median</th><th scope="col">p95</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($eventMeasurements as $measurement)
+                            <tr>
+                                <th scope="row">{{ $measurement['label'] }}</th>
+                                <td>{{ number_format($measurement['samples']) }}</td>
+                                @foreach (['median', 'p95'] as $percentile)
+                                    <td>
+                                        @if ($measurement[$percentile] === null)
+                                            —
+                                        @else
+                                            ≤ {{ number_format(ceil($measurement[$percentile] * 100 / $measurement['divisor']) / 100, 2) }} {{ $measurement['unit'] }}
+                                        @endif
+                                    </td>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <p id="estimate-note">Percentiles are estimated upper bounds.</p>
             </section>
         @endif
         <section aria-labelledby="status">

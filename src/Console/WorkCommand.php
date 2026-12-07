@@ -3,25 +3,27 @@
 namespace Piiizzzaaa\Glance\Console;
 
 use Illuminate\Console\Command;
-use Piiizzzaaa\Glance\PageViews\PageViewBuffer;
-use Piiizzzaaa\Glance\PageViews\PageViewStore;
+use Piiizzzaaa\Glance\Counters\CounterBuffer;
+use Piiizzzaaa\Glance\Counters\CounterStore;
 
 final class WorkCommand extends Command
 {
-    protected $signature = 'glance:work {--watch : Keep checking for new page views every five seconds}';
+    protected $signature = 'glance:work {--watch : Check for buffered counts every five seconds}';
 
-    protected $description = 'Persist buffered Glance page-view counts';
+    protected $description = 'Persist buffered Glance counts';
 
-    public function handle(PageViewBuffer $buffer, PageViewStore $store): int
+    public function handle(CounterBuffer $buffer, CounterStore $store): int
     {
         $watch = $this->option('watch');
 
         do {
-            $batch = $buffer->claim();
+            foreach ([CounterBuffer::PAGE_VIEWS, CounterBuffer::EVENTS] as $scope) {
+                $batch = $buffer->claim($scope);
 
-            if ($batch !== null) {
-                $store->store($batch['id'], $batch['counts']);
-                $buffer->acknowledge($batch['id']);
+                if ($batch !== null) {
+                    $store->store($scope, $batch['id'], $batch['counts']);
+                    $buffer->acknowledge($scope, $batch['id']);
+                }
             }
 
             if ($watch) {

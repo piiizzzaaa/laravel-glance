@@ -4,22 +4,44 @@ namespace Piiizzzaaa\Glance\Http;
 
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Piiizzzaaa\Glance\Counters\CounterStore;
+use Piiizzzaaa\Glance\Events\EventMeasurements;
 use Piiizzzaaa\Glance\PageViews\PageViewStore;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class PreviewController
 {
-    public function __invoke(PageViewStore $pageViews): View
+    public function __invoke(Request $request, PageViewStore $pageViews, CounterStore $counters, EventMeasurements $measurements): View
     {
         abort_unless(config('glance.preview_enabled'), 404);
 
         $groups = config('glance.route_groups', []);
-        $groupReport = $groups === [] ? null : $pageViews->todayByGroup($groups);
+        $eventLabels = config('glance.events', []);
+        $measurementDefinitions = array_intersect_key(config('glance.event_measurements', []), $eventLabels);
+        $requestedGroup = $request->query('group');
+        $selectedGroup = is_string($requestedGroup) && array_key_exists($requestedGroup, $groups)
+            ? $requestedGroup
+            : null;
+        $today = now()->toImmutable();
+        $report = $pageViews->dailyReport($today->subDays(6), $today, $groups);
+        $todayReport = $report[$today->toDateString()] ?? null;
+        $trend = [];
+
+        foreach ($report ?? [] as $date => $counts) {
+            $trend[$date] = $selectedGroup === null ? $counts['total'] : $counts['groups'][$selectedGroup];
+        }
 
         return view('glance::preview', [
             'recordingEnabled' => config('glance.enabled', false),
-            'pageViewsToday' => $groups === [] ? $pageViews->today() : $groupReport['total'] ?? null,
-            'groupReport' => $groupReport,
+            'pageViewsToday' => $todayReport['total'] ?? null,
+            'groupReport' => $groups === [] ? null : $todayReport,
+            'groupLabels' => array_keys($groups),
+            'selectedGroup' => $selectedGroup,
+            'trend' => $trend,
+            'trendMax' => max([1, ...array_values($trend)]),
+            'eventLabels' => $eventLabels,
+            'eventCounts' => $eventLabels === [] ? null : $counters->eventsToday(array_keys($eventLabels)),
+            'eventMeasurements' => $measurementDefinitions === [] ? [] : $measurements->today($measurementDefinitions),
         ]);
     }
 
