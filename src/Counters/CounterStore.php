@@ -2,16 +2,19 @@
 
 namespace Piiizzzaaa\Glance\Counters;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 final class CounterStore
 {
+    public function __construct(private readonly Retention $retention) {}
+
     /**
-     * @param  array<string, int>  $counts
+     * @param  array<string, int|string>  $counts
      */
-    public function store(string $scope, string $id, array $counts): void
+    public function store(string $scope, string $id, array $counts, ?int $claimedAt = null): void
     {
         [$table, $batches, $dimension, $counter] = match ($scope) {
             CounterBuffer::PAGE_VIEWS => ['glance_page_views', 'glance_page_view_batches', 'route', 'views'],
@@ -20,34 +23,143 @@ final class CounterStore
 
         $connection = DB::connection();
 
-        $connection->transaction(function () use ($connection, $scope, $table, $batches, $dimension, $counter, $id, $counts): void {
-            if ($connection->table($batches)->insertOrIgnore(['id' => $id]) === 0) {
+        $connection->transaction(function () use ($connection, $scope, $table, $batches, $dimension, $counter, $id, $counts, $claimedAt): void {
+            if ($claimedAt !== null && $claimedAt < $this->retention->receiptCutoff()) {
                 return;
             }
 
+            $timestamp = now()->timestamp;
+            if ($connection->table($batches)->insertOrIgnore([
+                'id' => $id, 'claimed_at' => $claimedAt ?? $timestamp, 'processed_at' => $timestamp,
+            ]) === 0) {
+                return;
+            }
+
+            $cutoff = $claimedAt === null ? null : $this->retention->firstDay();
+            $firstDay = $cutoff?->toDateString();
+
             foreach ($counts as $key => $count) {
+                if ($scope === CounterBuffer::PAGE_VIEWS && str_starts_with($key, CounterBuffer::TITLE_PREFIX)) {
+                    [$route, $path, $locale] = json_decode(
+                        substr($key, strlen(CounterBuffer::TITLE_PREFIX)), true, flags: JSON_THROW_ON_ERROR,
+                    );
+                    [$observedAt, $title] = json_decode($count, true, flags: JSON_THROW_ON_ERROR);
+
+                    if ($cutoff !== null && $observedAt < $cutoff->getTimestampMs()) {
+                        continue;
+                    }
+
+                    $identity = ['route' => $route, 'path' => $path, 'locale' => $locale];
+                    $values = ['title' => $title, 'observed_at' => $observedAt];
+
+                    if ($connection->table('glance_page_titles')->insertOrIgnore($identity + $values) === 0) {
+                        $connection->table('glance_page_titles')->where($identity)
+                            ->where('observed_at', '<=', $observedAt)->update($values);
+                    }
+
+                    continue;
+                }
+
+                if ($scope === CounterBuffer::PAGE_VIEWS && str_starts_with($key, CounterBuffer::TARGET_PREFIX)) {
+                    [$day, $route, $path] = json_decode(
+                        substr($key, strlen(CounterBuffer::TARGET_PREFIX)), true, flags: JSON_THROW_ON_ERROR,
+                    );
+                    $this->increment($connection, 'glance_page_view_targets', [
+                        'day' => $day, 'route' => $route, 'path' => $path,
+                    ], 'views', $count, $firstDay);
+
+                    continue;
+                }
+
+                if ($scope === CounterBuffer::PAGE_VIEWS && str_starts_with($key, CounterBuffer::QUERY_PREFIX)) {
+                    [$day, $route, $path, $parameter, $value] = json_decode(
+                        substr($key, strlen(CounterBuffer::QUERY_PREFIX)), true, flags: JSON_THROW_ON_ERROR,
+                    );
+                    $this->increment($connection, 'glance_page_view_query_values', [
+                        'day' => $day, 'route' => $route, 'path' => $path, 'parameter' => $parameter, 'value' => $value,
+                    ], 'views', $count, $firstDay);
+
+                    continue;
+                }
+
+                if ($scope === CounterBuffer::PAGE_VIEWS && str_starts_with($key, CounterBuffer::DIMENSION_PREFIX)) {
+                    [$day, $name, $value] = json_decode(
+                        substr($key, strlen(CounterBuffer::DIMENSION_PREFIX)), true, flags: JSON_THROW_ON_ERROR,
+                    );
+                    $this->increment($connection, 'glance_page_view_dimensions', [
+                        'day' => $day, 'dimension' => $name, 'value' => $value,
+                    ], 'views', $count, $firstDay);
+
+                    continue;
+                }
+
+                if ($scope === CounterBuffer::PAGE_VIEWS && str_starts_with($key, CounterBuffer::ROUTE_DIMENSION_PREFIX)) {
+                    [$day, $route, $name, $value] = json_decode(
+                        substr($key, strlen(CounterBuffer::ROUTE_DIMENSION_PREFIX)), true, flags: JSON_THROW_ON_ERROR,
+                    );
+                    $this->increment($connection, 'glance_page_view_route_dimensions', [
+                        'day' => $day, 'route' => $route, 'dimension' => $name, 'value' => $value,
+                    ], 'views', $count, $firstDay);
+
+                    continue;
+                }
+
+                if ($scope === CounterBuffer::PAGE_VIEWS && str_starts_with($key, CounterBuffer::HOURLY_PREFIX)) {
+                    [$day, $hour, $route] = json_decode(
+                        substr($key, strlen(CounterBuffer::HOURLY_PREFIX)), true, flags: JSON_THROW_ON_ERROR,
+                    );
+                    $this->increment($connection, 'glance_page_view_hours', [
+                        'day' => $day, 'hour' => $hour, 'route' => $route,
+                    ], 'views', $count, $firstDay);
+
+                    continue;
+                }
+
                 if ($scope === CounterBuffer::EVENTS && str_starts_with($key, CounterBuffer::MEASUREMENT_PREFIX)) {
                     [$day, $name, $measurement, $upperBound] = json_decode(
                         substr($key, strlen(CounterBuffer::MEASUREMENT_PREFIX)), true, flags: JSON_THROW_ON_ERROR,
                     );
                     $this->increment($connection, 'glance_event_measurements', [
                         'day' => $day, 'name' => $name, 'measurement' => $measurement, 'upper_bound' => $upperBound,
-                    ], 'occurrences', $count);
+                    ], 'occurrences', $count, $firstDay);
 
                     continue;
                 }
 
                 [$day, $name] = explode('|', $key, 2);
-                $this->increment($connection, $table, ['day' => $day, $dimension => $name], $counter, $count);
+                $this->increment($connection, $table, ['day' => $day, $dimension => $name], $counter, $count, $firstDay);
             }
         }, 3);
+    }
+
+    public function latestProcessedAt(bool $includeEvents = false): ?CarbonImmutable
+    {
+        $tables = $includeEvents ? ['glance_page_view_batches', 'glance_event_batches'] : ['glance_page_view_batches'];
+        $latest = null;
+
+        foreach ($tables as $table) {
+            if (! Schema::hasColumn($table, 'processed_at')) {
+                continue;
+            }
+
+            $timestamp = DB::table($table)->max('processed_at');
+            if ($timestamp !== null && ($latest === null || (int) $timestamp > $latest)) {
+                $latest = (int) $timestamp;
+            }
+        }
+
+        return $latest === null ? null : CarbonImmutable::createFromTimestamp($latest, config('app.timezone'));
     }
 
     /**
      * @param  array<string, int|string>  $identity
      */
-    private function increment(Connection $connection, string $table, array $identity, string $counter, int $count): void
+    private function increment(Connection $connection, string $table, array $identity, string $counter, int $count, ?string $firstDay): void
     {
+        if ($firstDay !== null && $identity['day'] < $firstDay) {
+            return;
+        }
+
         $connection->table($table)->insertOrIgnore($identity + [$counter => 0]);
         $connection->table($table)->where($identity)->increment($counter, $count);
     }
@@ -58,14 +170,27 @@ final class CounterStore
      */
     public function eventsToday(array $names): ?array
     {
+        $today = now()->toImmutable();
+
+        return $this->eventsBetween($today, $today, $names);
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @return array<string, int>|null
+     */
+    public function eventsBetween(CarbonImmutable $from, CarbonImmutable $through, array $names): ?array
+    {
         if (! Schema::hasTable('glance_events')) {
             return null;
         }
 
         $counts = DB::table('glance_events')
-            ->where('day', now()->toDateString())
+            ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
             ->whereIn('name', $names)
-            ->pluck('occurrences', 'name')
+            ->selectRaw('name, SUM(occurrences) AS total')
+            ->groupBy('name')
+            ->pluck('total', 'name')
             ->all();
 
         return array_replace(array_fill_keys($names, 0), array_map('intval', $counts));

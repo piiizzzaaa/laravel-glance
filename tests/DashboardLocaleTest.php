@@ -2,6 +2,9 @@
 
 namespace Piiizzzaaa\Glance\Tests;
 
+use Illuminate\Http\Request;
+use Illuminate\Session\ArraySessionHandler;
+use Illuminate\Session\Store;
 use Orchestra\Testbench\TestCase;
 use Piiizzzaaa\Glance\GlanceServiceProvider;
 use Piiizzzaaa\Glance\Http\DashboardLocale;
@@ -47,5 +50,27 @@ final class DashboardLocaleTest extends TestCase
         $this->app['translator']->setFallback('it');
 
         $this->assertSame('Page views today', $locale->text('page_views_today'));
+    }
+
+    public function test_a_dashboard_language_is_retained_in_the_session_and_leaves_the_host_locale_intact(): void
+    {
+        $this->app->setLocale('de');
+        $session = new Store('test', new ArraySessionHandler(60));
+        $overview = Request::create('/glance?lang=fr');
+        $overview->setLaravelSession($session);
+        $locale = $this->app->make(DashboardLocale::class);
+        $locale->useRequest($overview);
+
+        $this->assertSame('fr', $locale->code());
+        $this->assertSame('Vue d’ensemble', $locale->text('overview'));
+        $this->assertSame('de', $this->app->getLocale());
+
+        $routes = Request::create('/glance/routes?lang=invalid');
+        $routes->setLaravelSession($session);
+        $locale = $this->app->make(DashboardLocale::class);
+        $locale->useRequest($routes);
+
+        $this->assertSame('fr', $locale->code());
+        $this->assertSame('Pages vues aujourd’hui', $locale->text('page_views_today'));
     }
 }

@@ -28,6 +28,43 @@ final class PageViewStore
         return $query === null ? null : (int) $query->where('day', now()->toDateString())->sum('views');
     }
 
+    public function firstRecordedDay(): ?CarbonImmutable
+    {
+        $day = $this->pageViewsQuery()?->min('day');
+
+        return $day === null ? null : CarbonImmutable::parse($day);
+    }
+
+    /**
+     * @return array<string, int>|null
+     */
+    public function totalsByRoute(CarbonImmutable $from, CarbonImmutable $through): ?array
+    {
+        return $this->pageViewsQuery()?->whereBetween('day', [$from->toDateString(), $through->toDateString()])
+            ->selectRaw('route, SUM(views) AS total')
+            ->groupBy('route')
+            ->orderByDesc('total')
+            ->orderBy('route')
+            ->pluck('total', 'route')
+            ->map(static fn ($views): int => (int) $views)
+            ->all();
+    }
+
+    /** @param list<string>|null $routes
+     * @return array<string, int>
+     */
+    public function totalsByDay(CarbonImmutable $from, CarbonImmutable $through, ?array $routes): array
+    {
+        $query = $this->pageViewsQuery()?->whereBetween('day', [$from->toDateString(), $through->toDateString()]);
+
+        if ($routes !== null) {
+            $query?->whereIn('route', $routes);
+        }
+
+        return $query?->selectRaw('day, SUM(views) AS total')->groupBy('day')
+            ->pluck('total', 'day')->map(static fn ($value): int => (int) $value)->all() ?? [];
+    }
+
     /**
      * @param  array<string, list<string>>  $groups
      * @return array{total: int, groups: array<string, int>, ungrouped: int}|null

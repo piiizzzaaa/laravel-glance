@@ -30,7 +30,15 @@ final class RouteGroups
     {
         $custom = config('glance.route_groups', []);
         $integrations = config('glance.package_groups', []);
-        $builtIn = [];
+        $builtIn = ['api' => ['api', 'api.*']];
+
+        foreach (Route::getRoutes()->getRoutesByName() as $name => $route) {
+            $path = trim($route->uri(), '/');
+
+            if ($path === 'api' || str_starts_with($path, 'api/')) {
+                $builtIn['api'][] = (string) $name;
+            }
+        }
 
         if (($integrations['pulse'] ?? true) && app()->providerIsLoaded(PulseServiceProvider::class) && Route::has('pulse')) {
             $builtIn['pulse'] = ['pulse'];
@@ -60,7 +68,7 @@ final class RouteGroups
 
         foreach (array_keys($patterns) as $group) {
             $labels[$group] = $overrides[$group] ?? match ($group) {
-                'pulse', 'filament' => 'glance::dashboard.'.$group,
+                'api', 'pulse', 'filament' => 'glance::dashboard.'.$group,
                 default => (string) $group,
             };
         }

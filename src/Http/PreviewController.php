@@ -3,12 +3,18 @@
 namespace Piiizzzaaa\Glance\Http;
 
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
+use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
 use Piiizzzaaa\Glance\Events\EventMeasurements;
+use Piiizzzaaa\Glance\PageViews\DimensionTotals;
+use Piiizzzaaa\Glance\PageViews\PageViewDimensions;
 use Piiizzzaaa\Glance\PageViews\PageViewStore;
 use Piiizzzaaa\Glance\PageViews\RouteGroups;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Throwable;
 
 final class PreviewController
 {
@@ -19,50 +25,181 @@ final class PreviewController
         EventMeasurements $measurements,
         RouteGroups $routeGroups,
         DashboardLocale $locale,
+        Router $router,
+        PageViewDimensions $dimensions,
+        DimensionTotals $dimensionTotals,
     ): View {
         abort_unless(config('glance.preview_enabled'), 404);
+        $locale->useRequest($request);
 
         $groups = $routeGroups->patterns();
         $eventLabels = config('glance.events', []);
         $measurementDefinitions = array_intersect_key(config('glance.event_measurements', []), $eventLabels);
-        $requestedGroup = $request->query('group');
-        $selectedGroup = is_string($requestedGroup) && array_key_exists($requestedGroup, $groups)
-            ? $requestedGroup
-            : null;
-        $today = now()->toImmutable();
-        $report = $pageViews->dailyReport($today->subDays(6), $today, $groups);
-        $todayReport = $report[$today->toDateString()] ?? null;
+        $filters = DashboardFilters::fromRequest($request, $groups);
+        $selectedGroup = $filters->group;
+        $customDimensions = $dimensions->definitions();
+        $dimensionLabels = $dimensions->dashboardLabels();
+        $dimensionNames = array_keys($dimensionLabels);
+        $reportFrom = $filters->from;
+
+        if ($reportFrom->diffInDays($filters->through) > 366) {
+            $firstDay = $pageViews->firstRecordedDay() ?? $filters->through;
+            $reportFrom = $reportFrom->max($firstDay->min($filters->through));
+        }
+
+        $bucketFormat = $filters->bucketFormat();
+        $report = $pageViews->dailyReport($reportFrom, $filters->through, $groups);
         $trend = [];
+        $groupReport = $report === null || $selectedGroup !== null ? null : array_fill_keys(array_keys($groups), 0);
+        $ungrouped = 0;
 
         foreach ($report ?? [] as $date => $counts) {
-            $trend[$date] = $selectedGroup === null ? $counts['total'] : $counts['groups'][$selectedGroup];
+            $bucket = match ($bucketFormat) {
+                'Y' => substr($date, 0, 4).'-01-01',
+                'Y-m' => substr($date, 0, 7).'-01',
+                default => $date,
+            };
+            $views = $selectedGroup === null ? $counts['total'] : $counts['groups'][$selectedGroup];
+            $trend[$bucket] = ($trend[$bucket] ?? 0) + $views;
+
+            if ($groupReport !== null) {
+                foreach ($counts['groups'] as $name => $count) {
+                    $groupReport[$name] += $count;
+                }
+
+                $ungrouped += $counts['ungrouped'];
+            }
+        }
+
+        $routeTotals = $report === null ? [] : ($pageViews->totalsByRoute($filters->from, $filters->through) ?? []);
+
+        if ($selectedGroup !== null) {
+            $routeTotals = array_filter(
+                $routeTotals,
+                fn ($route): bool => RouteGroups::matchGroup((string) $route, $groups) === $selectedGroup,
+                ARRAY_FILTER_USE_KEY,
+            );
+        }
+
+        $topRoutes = [];
+
+        foreach (array_slice($routeTotals, 0, 5, true) as $name => $views) {
+            $path = $router->getRoutes()->getByName((string) $name)?->uri();
+            $topRoutes[] = ['name' => $name, 'path' => $path === null ? null : '/'.ltrim($path, '/'), 'views' => $views];
         }
 
         return view('glance::preview', [
             'recordingEnabled' => config('glance.enabled', false),
-            'pageViewsToday' => $todayReport['total'] ?? null,
-            'groupReport' => $groups === [] ? null : $todayReport,
+            'liveEnabled' => CounterBuffer::liveEnabled(),
+            'filters' => $filters,
+            'dataUpdatedAt' => $counters->latestProcessedAt($eventLabels !== []),
+            'pageViewsTotal' => $report === null ? null : array_sum($trend),
+            'groupReport' => $groupReport,
+            'ungrouped' => $ungrouped,
             'groupLabels' => $routeGroups->labels($groups),
-            'selectedGroup' => $selectedGroup,
             'trend' => $trend,
+            'trendLabelFormat' => match ($bucketFormat) {
+                'Y' => 'YYYY',
+                'Y-m' => 'MMM',
+                default => 'D MMM',
+            },
             'trendMax' => max([1, ...array_values($trend)]),
+            'topRoutes' => $topRoutes,
+            'dimensionLabels' => $dimensionLabels,
+            'customDimensions' => $customDimensions,
+            'dimensionReport' => $dimensionNames === [] ? [] : $dimensionTotals->between(
+                $filters->from, $filters->through, $dimensionNames, $selectedGroup === null ? null : array_keys($routeTotals),
+            ),
             'eventLabels' => $eventLabels,
-            'eventCounts' => $eventLabels === [] ? null : $counters->eventsToday(array_keys($eventLabels)),
-            'eventMeasurements' => $measurementDefinitions === [] ? [] : $measurements->today($measurementDefinitions),
+            'eventCounts' => $eventLabels === [] ? null : $counters->eventsBetween($filters->from, $filters->through, array_keys($eventLabels)),
+            'eventMeasurements' => $measurementDefinitions === [] ? [] : $measurements->between($filters->from, $filters->through, $measurementDefinitions),
             'locale' => $locale,
         ]);
     }
 
-    public function logo(Request $request): BinaryFileResponse
+    public function livePage(
+        Request $request,
+        DashboardLocale $locale,
+        RouteGroups $routeGroups,
+        PageViewDimensions $dimensions,
+        CounterBuffer $buffer,
+        Router $router,
+    ): View|JsonResponse {
+        if ($request->expectsJson()) {
+            return $this->live($request, $buffer, $router);
+        }
+
+        abort_unless(CounterBuffer::liveEnabled(), 404);
+        $locale->useRequest($request);
+
+        return view('glance::live', [
+            'filters' => DashboardFilters::fromRequest($request, $routeGroups->patterns()),
+            'liveEnabled' => true,
+            'dimensionLabels' => $dimensions->dashboardLabels(),
+            'locale' => $locale,
+        ]);
+    }
+
+    public function live(Request $request, CounterBuffer $buffer, Router $router): JsonResponse
+    {
+        abort_unless(CounterBuffer::liveEnabled(), 404);
+
+        $headers = ['Cache-Control' => 'private, no-store'];
+
+        try {
+            $snapshot = $request->boolean('ticker')
+                ? $buffer->liveSnapshot()
+                : ['buckets' => $buffer->recentPageViews()];
+        } catch (Throwable) {
+            return response()->json(['available' => false], 503, $headers);
+        }
+
+        $response = ['total' => array_sum($snapshot['buckets'])] + $snapshot;
+        if (isset($response['visits'])) {
+            $response['capturedAt'] = now()->getTimestampMs();
+            $response['visits'] = array_map(static function (array $visit) use ($router): array {
+                $template = $router->getRoutes()->getByName($visit['route'])?->uri();
+                $visit['path'] ??= $template === null ? null : '/'.ltrim($template, '/');
+
+                return $visit;
+            }, $response['visits']);
+        }
+
+        return response()->json($response, 200, $headers);
+    }
+
+    public function liveScript(): BinaryFileResponse
+    {
+        abort_unless(CounterBuffer::liveEnabled(), 404);
+
+        return response()->file(__DIR__.'/../../resources/js/live.js', [
+            'Content-Type' => 'text/javascript; charset=UTF-8',
+            'Cache-Control' => 'private, no-cache',
+        ]);
+    }
+
+    public function dashboardAsset(Request $request, string $asset): BinaryFileResponse
     {
         abort_unless(config('glance.preview_enabled'), 404);
 
-        $response = response()->file(__DIR__.'/../../glance.png', [
-            'Content-Type' => 'image/png',
+        [$path, $contentType] = match ($asset) {
+            'dashboard.css' => ['resources/css/dashboard.css', 'text/css; charset=UTF-8'],
+            'dashboard.js' => ['resources/js/dashboard.js', 'text/javascript; charset=UTF-8'],
+            'glance_light.png', 'glance_dark.png' => [$asset, 'image/png'],
+            default => abort(404),
+        };
+
+        $response = response()->file(__DIR__.'/../../'.$path, [
+            'Content-Type' => $contentType,
+            'Cache-Control' => 'private, no-cache',
         ]);
-        $response->headers->set('Cache-Control', 'private, no-cache');
         $response->isNotModified($request);
 
         return $response;
+    }
+
+    public function logo(Request $request): BinaryFileResponse
+    {
+        return $this->dashboardAsset($request, 'glance_light.png');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Piiizzzaaa\Glance\Events;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -30,15 +31,28 @@ final class EventMeasurements
      */
     public function today(array $definitions): ?array
     {
+        $today = now()->toImmutable();
+
+        return $this->between($today, $today, $definitions);
+    }
+
+    /**
+     * @param  array<string, array<string, array{label: string, unit: string, divisor: int, max: int}>>  $definitions
+     * @return list<array{label: string, unit: string, divisor: int, max: int, samples: int, median: int|null, p95: int|null}>|null
+     */
+    public function between(CarbonImmutable $from, CarbonImmutable $through, array $definitions): ?array
+    {
         if (! Schema::hasTable('glance_event_measurements')) {
             return null;
         }
 
         $samples = DB::table('glance_event_measurements')
-            ->where('day', now()->toDateString())
+            ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
             ->whereIn('name', array_keys($definitions))
+            ->selectRaw('name, measurement, upper_bound, SUM(occurrences) AS occurrences')
+            ->groupBy('name', 'measurement', 'upper_bound')
             ->orderBy('upper_bound')
-            ->get(['name', 'measurement', 'upper_bound', 'occurrences']);
+            ->get();
 
         $histograms = [];
 

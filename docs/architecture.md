@@ -22,6 +22,10 @@ Glance is installed into a Laravel host through Composer. Keep the package indep
 | `GLANCE_PAGE_VIEW_MODE` | `glance.page_view_mode` | `automatic` | Considers public web routes automatically. `manual` requires an inclusion rule or explicit middleware. |
 | Set in host config | `glance.page_view_include_routes`, `glance.page_view_include_paths`, `glance.page_view_include_groups` | `[]` | When any list is populated, only matching routes and routes with explicit middleware are eligible. |
 | Set in host config | `glance.page_view_exclude_routes`, `glance.page_view_exclude_paths`, `glance.page_view_exclude_groups` | `[]` | Excludes by route name, URI template or reporting group ID. Exclusions take precedence. |
+| Set in host config | `glance.page_view_dimensions` | Browser, OS, device, referrer, source, browser language and app language | Chooses built-in categories for successful page views. |
+| Set in host config | `glance.page_view_target_parameters` | `[]` | Allows public path parameter names to contribute to the exact target counter for specific routes. |
+| Set in host config | `glance.custom_page_view_dimensions` | `[]` | Adds allowlisted categorical attributes from host middleware or the browser. |
+| Set in host config | `glance.referrer_hosts_per_day` | `100` | Limits distinct referrer hostnames admitted daily. |
 | `GLANCE_PREVIEW_ENABLED` | `glance.preview_enabled` | `false` | Loads the preview route and views. |
 | `GLANCE_PATH` | `glance.path` | `glance` | Mounts the preview at a path such as `/glance` or `/admin/analytics`. |
 | `GLANCE_REDIS_CONNECTION` | `glance.redis_connection` | `default` | Selects a named Laravel Redis connection. |
@@ -52,7 +56,11 @@ Configured numeric measurements are rounded up to bounded buckets before Redis. 
 
 ## Page-view ingestion
 
-For an eligible successful HTML GET, Glance increments one Redis hash field identified by calendar day and route name. The automatic middleware is added to the Laravel `web` group. Explicit `glance.pageview` middleware or a matching inclusion rule can opt a named route in. The inclusion lists also apply outside the web group when configured. All entry points use the same host exclusions and record once when they overlap. `glance:routes` evaluates the same route policy before a request is made. The status and content type are checked when the app returns a response.
+For an eligible successful HTML GET, Glance increments its route counter and independent dimension counters with one Redis operation. Stored dimensions are daily totals per category and value. The design avoids combining those values into a per-visitor profile. The automatic middleware is added to the Laravel `web` group. Explicit `glance.pageview` middleware or a matching inclusion rule can opt a named route in. The inclusion lists also apply outside the web group when configured. All entry points use the same host exclusions and record once when they overlap. `glance:routes` evaluates the same route policy before a request is made. The status and content type are checked when the app returns a response.
+
+Configured browser signals use a short-lived encrypted token carried by `Server-Timing`. A temporary Redis key prevents replays until the token expires. The signal contributes only allowlisted dimension totals. Tokens and replay keys are excluded from the SQL aggregates.
+
+Concrete targets use a daily aggregate keyed by route name and path. Glance uses Laravel's original route parameters before model binding and verifies every present path parameter against the host allowlist. It writes the target and route counters in the same Redis operation and SQL batch transaction. Reporting filters on paths without using request query values.
 
 The worker atomically detaches the pending hash into a processing hash, writes the counts and batch ID in one database transaction, and removes that Redis batch after commit. If the worker retries a committed batch, its stored ID prevents a second increment. Redis persistence controls whether buffered counts survive a Redis restart.
 

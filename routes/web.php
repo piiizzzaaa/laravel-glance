@@ -1,11 +1,26 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Piiizzzaaa\Glance\Http\ComingSoonController;
+use Piiizzzaaa\Glance\Http\PageViewsController;
 use Piiizzzaaa\Glance\Http\PreviewController;
+use Piiizzzaaa\Glance\Http\RoutesController;
+use Piiizzzaaa\Glance\Http\TrafficController;
 
 Route::prefix(config('glance.path', 'glance'))
     ->middleware(['web', 'auth', 'can:viewGlance'])
     ->group(function (): void {
         Route::get('/', PreviewController::class)->name('glance.preview');
+        Route::get('/routes', RoutesController::class)->name('glance.routes');
+        Route::get('/page-views', PageViewsController::class)->name('glance.page-views');
+        Route::get('/traffic/source', TrafficController::class)->defaults('dimension', 'source')->name('glance.traffic.source');
+        Route::get('/traffic/referrer', TrafficController::class)->defaults('dimension', 'referrer')->name('glance.traffic.referrer');
+        Route::get('/traffic/{report}', ComingSoonController::class)->name('glance.traffic.pending');
+        Route::get('/events', ComingSoonController::class)->name('glance.events');
+        Route::get('/live', [PreviewController::class, 'livePage'])->name('glance.live.page');
+        Route::get('/live/data', [PreviewController::class, 'live'])->name('glance.live');
+        Route::get('/assets/live.js', [PreviewController::class, 'liveScript'])->name('glance.live.script');
+        Route::get('/assets/{asset}', [PreviewController::class, 'dashboardAsset'])
+            ->whereIn('asset', ['dashboard.css', 'dashboard.js', 'glance_light.png', 'glance_dark.png'])->name('glance.dashboard.asset');
         Route::get('/assets/glance.png', [PreviewController::class, 'logo'])->name('glance.logo');
     });

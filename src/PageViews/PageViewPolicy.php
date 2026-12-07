@@ -5,6 +5,7 @@ namespace Piiizzzaaa\Glance\PageViews;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Str;
+use Piiizzzaaa\Glance\Http\RecordPageView;
 
 final class PageViewPolicy
 {
@@ -33,9 +34,21 @@ final class PageViewPolicy
         private readonly RouteGroups $routeGroups,
     ) {}
 
-    public function skipReason(Route $route, string $mode = self::AUTOMATIC): ?string
+    public function mode(Route $route): ?string
     {
-        if (! config('glance.enabled', false)) {
+        $middleware = $this->router->gatherRouteMiddleware($route);
+
+        return match (true) {
+            in_array(RecordPageView::class, $middleware, true) => self::EXPLICIT,
+            in_array(RecordPageView::class.':'.self::AUTOMATIC, $middleware, true) => self::AUTOMATIC,
+            $this->hasIncludeRules() => self::CONFIGURED,
+            default => null,
+        };
+    }
+
+    public function skipReason(Route $route, string $mode = self::AUTOMATIC, bool $requireEnabled = true): ?string
+    {
+        if ($requireEnabled && ! config('glance.enabled', false)) {
             return 'Collection disabled';
         }
 

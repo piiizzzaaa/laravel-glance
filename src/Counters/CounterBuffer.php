@@ -14,9 +14,237 @@ final class CounterBuffer
 
     public const MEASUREMENT_PREFIX = 'measurement:';
 
+    public const DIMENSION_PREFIX = 'dimension:';
+
+    public const ROUTE_DIMENSION_PREFIX = 'route-dimension:';
+
+    public const TARGET_PREFIX = 'target:';
+
+    public const TITLE_PREFIX = 'title:';
+
+    public const QUERY_PREFIX = 'query:';
+
+    public const HOURLY_PREFIX = 'hourly:';
+
+    private const LIVE_WINDOW_SECONDS = 60;
+
+    private const LIVE_TICKER_LIMIT = 25;
+
+    public static function liveEnabled(): bool
+    {
+        return config('glance.enabled', false)
+            && config('glance.preview_enabled', false)
+            && config('glance.live_enabled', true);
+    }
+
     public function increment(string $scope, string $day, string $name): void
     {
         $this->redis()->hincrby($this->key($scope, 'pending'), $day.'|'.$name, 1);
+    }
+
+    /**
+     * @param  array<string, string>  $dimensions
+     * @param  array{title: string, locale: string, observedAt: int}|null  $title
+     * @param  array<string, string>  $query
+     */
+    public function recordPageView(
+        string $day,
+        string $route,
+        array $dimensions,
+        ?string $target = null,
+        ?array $title = null,
+        array $query = [],
+        ?int $responseMicros = null,
+        ?int $htmlBytes = null,
+        ?int $hour = null,
+    ): void {
+        $live = self::liveEnabled();
+
+        if (! $live && $dimensions === [] && $target === null && $title === null && $query === [] && $hour === null) {
+            $this->increment(self::PAGE_VIEWS, $day, $route);
+
+            return;
+        }
+
+        $referrer = $dimensions['referrer'] ?? '';
+        unset($dimensions['referrer']);
+        $fields = [$day.'|'.$route, ...$this->dimensionFields($day, $dimensions, $route)];
+
+        if ($hour !== null) {
+            $fields[] = self::HOURLY_PREFIX.json_encode([$day, $hour, $route], JSON_THROW_ON_ERROR);
+        }
+
+        if ($target !== null) {
+            $fields[] = self::TARGET_PREFIX.json_encode([$day, $route, $target], JSON_THROW_ON_ERROR);
+        }
+
+        foreach ($query as $parameter => $value) {
+            $fields[] = self::QUERY_PREFIX.json_encode([$day, $route, $target ?? '', $parameter, $value], JSON_THROW_ON_ERROR);
+        }
+
+        $titleField = $title === null ? '' : self::TITLE_PREFIX.json_encode([$route, $target ?? '', $title['locale']], JSON_THROW_ON_ERROR);
+        $titleValue = $title === null ? '' : json_encode([$title['observedAt'], $title['title']], JSON_THROW_ON_ERROR);
+        $keys = [$this->key(self::PAGE_VIEWS, 'pending'), $this->key(self::PAGE_VIEWS, 'referrers:'.$day)];
+
+        $observation = '';
+        if ($live) {
+            $now = now();
+            $keys[] = $this->key(self::PAGE_VIEWS, 'live:'.$now->timestamp);
+            $keys[] = $this->key(self::PAGE_VIEWS, 'live:ticker');
+            $keys[] = $this->key(self::PAGE_VIEWS, 'live:metrics:'.$now->timestamp);
+            $observation = json_encode([$now->getTimestampMs(), $route, $target, $responseMicros, $htmlBytes], JSON_THROW_ON_ERROR);
+        }
+
+        $arguments = [
+            $referrer, max(0, (int) config('glance.referrer_hosts_per_day', 100)),
+            $this->dimensionField($day, 'referrer', $referrer), $this->dimensionField($day, 'referrer', 'other'),
+            $titleField, $titleValue,
+            $this->dimensionField($day, 'referrer', $referrer, $route),
+            $this->dimensionField($day, 'referrer', 'other', $route),
+            $observation, self::LIVE_TICKER_LIMIT - 1,
+            $responseMicros ?? '', $htmlBytes ?? '',
+        ];
+
+        $this->redis()->eval(<<<'LUA'
+            if ARGV[1] ~= '' then
+                local host = ARGV[1]
+                local field = ARGV[3]
+                local routeField = ARGV[7]
+                if redis.call('SISMEMBER', KEYS[2], host) == 1 or redis.call('SCARD', KEYS[2]) < tonumber(ARGV[2]) then
+                    redis.call('SADD', KEYS[2], host)
+                    redis.call('EXPIRE', KEYS[2], 172800)
+                else
+                    field = ARGV[4]
+                    routeField = ARGV[8]
+                end
+                redis.call('HINCRBY', KEYS[1], field, 1)
+                redis.call('HINCRBY', KEYS[1], routeField, 1)
+            end
+            if ARGV[5] ~= '' then
+                local previous = redis.call('HGET', KEYS[1], ARGV[5])
+                if not previous or cjson.decode(previous)[1] <= cjson.decode(ARGV[6])[1] then
+                    redis.call('HSET', KEYS[1], ARGV[5], ARGV[6])
+                end
+            end
+            for index = 13, #ARGV do
+                redis.call('HINCRBY', KEYS[1], ARGV[index], 1)
+            end
+            if KEYS[3] and redis.call('INCR', KEYS[3]) == 1 then
+                redis.call('EXPIRE', KEYS[3], 75)
+            end
+            if KEYS[4] then
+                redis.call('LPUSH', KEYS[4], ARGV[9])
+                redis.call('LTRIM', KEYS[4], 0, ARGV[10])
+                redis.call('EXPIRE', KEYS[4], 75)
+            end
+            if KEYS[5] and (ARGV[11] ~= '' or ARGV[12] ~= '') then
+                if ARGV[11] ~= '' then
+                    redis.call('HINCRBY', KEYS[5], 'micros', ARGV[11])
+                    redis.call('HINCRBY', KEYS[5], 'timed', 1)
+                end
+                if ARGV[12] ~= '' then
+                    redis.call('HINCRBY', KEYS[5], 'bytes', ARGV[12])
+                    redis.call('HINCRBY', KEYS[5], 'sized', 1)
+                end
+                redis.call('EXPIRE', KEYS[5], 75)
+            end
+            LUA, count($keys), ...$keys, ...$arguments, ...$fields);
+    }
+
+    /** @return list<int> */
+    public function recentPageViews(): array
+    {
+        return array_map('intval', $this->redis()->mget($this->liveBucketKeys(now()->timestamp)));
+    }
+
+    /**
+     * @return array{buckets: list<int>, visits: list<array{at: int, route: string, path: string|null, responseMs: float|null, htmlBytes: int|null}>, averageResponseMs: float|null, averageHtmlBytes: float|null}
+     */
+    public function liveSnapshot(): array
+    {
+        $now = now();
+        $buckets = $this->liveBucketKeys($now->timestamp);
+        $metrics = $this->liveBucketKeys($now->timestamp, 'live:metrics:');
+        $keys = [$this->key(self::PAGE_VIEWS, 'live:ticker'), ...$buckets, ...$metrics];
+        $arguments = [...$keys, self::LIVE_TICKER_LIMIT - 1, count($buckets) + 1];
+        [$buckets, $records, $totals] = $this->redis()->eval(<<<'LUA'
+            local lastBucket = tonumber(ARGV[2])
+            local totals = {0, 0, 0, 0}
+            for index = lastBucket + 1, #KEYS do
+                local metrics = redis.call('HMGET', KEYS[index], 'micros', 'timed', 'bytes', 'sized')
+                for field = 1, 4 do
+                    totals[field] = totals[field] + (tonumber(metrics[field]) or 0)
+                end
+            end
+            return {redis.call('MGET', unpack(KEYS, 2, lastBucket)), redis.call('LRANGE', KEYS[1], 0, ARGV[1]), totals}
+            LUA, count($keys), ...$arguments);
+        $cutoff = ($now->timestamp - self::LIVE_WINDOW_SECONDS + 1) * 1000;
+        $visits = [];
+
+        foreach ($records as $record) {
+            [$at, $route, $path, $micros, $bytes] = array_pad(json_decode($record, true, flags: JSON_THROW_ON_ERROR), 5, null);
+            if ($at >= $cutoff) {
+                $visits[] = [
+                    'at' => $at, 'route' => $route, 'path' => $path,
+                    'responseMs' => $micros === null ? null : $micros / 1000, 'htmlBytes' => $bytes,
+                ];
+            }
+        }
+
+        [$micros, $timed, $bytes, $sized] = $totals;
+
+        return [
+            'buckets' => array_map('intval', $buckets), 'visits' => $visits,
+            'averageResponseMs' => $timed > 0 ? $micros / $timed / 1000 : null,
+            'averageHtmlBytes' => $sized > 0 ? $bytes / $sized : null,
+        ];
+    }
+
+    /** @return list<string> */
+    private function liveBucketKeys(int $current, string $prefix = 'live:'): array
+    {
+        return array_map(fn (int $second): string => $this->key(self::PAGE_VIEWS, $prefix.$second),
+            range($current - self::LIVE_WINDOW_SECONDS + 1, $current));
+    }
+
+    /**
+     * @param  array<string, string>  $dimensions
+     */
+    public function recordClientDimensions(string $day, string $nonce, int $ttl, array $dimensions, ?string $route = null): void
+    {
+        $this->redis()->eval(<<<'LUA'
+            if redis.call('SET', KEYS[2], '1', 'NX', 'EX', tonumber(ARGV[1])) then
+                for index = 2, #ARGV do
+                    redis.call('HINCRBY', KEYS[1], ARGV[index], 1)
+                end
+            end
+            LUA, 2, $this->key(self::PAGE_VIEWS, 'pending'), $this->key(self::PAGE_VIEWS, 'signal:'.$nonce),
+            $ttl, ...$this->dimensionFields($day, $dimensions, $route));
+    }
+
+    /**
+     * @param  array<string, string>  $dimensions
+     * @return list<string>
+     */
+    private function dimensionFields(string $day, array $dimensions, ?string $route = null): array
+    {
+        $fields = [];
+
+        foreach ($dimensions as $dimension => $value) {
+            $fields[] = $this->dimensionField($day, $dimension, $value);
+            if ($route !== null) {
+                $fields[] = $this->dimensionField($day, $dimension, $value, $route);
+            }
+        }
+
+        return $fields;
+    }
+
+    private function dimensionField(string $day, string $dimension, string $value, ?string $route = null): string
+    {
+        return $route === null
+            ? self::DIMENSION_PREFIX.json_encode([$day, $dimension, $value], JSON_THROW_ON_ERROR)
+            : self::ROUTE_DIMENSION_PREFIX.json_encode([$day, $route, $dimension, $value], JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -38,7 +266,7 @@ final class CounterBuffer
     }
 
     /**
-     * @return array{id: string, counts: array<string, int>}|null
+     * @return array{id: string, claimedAt: int, counts: array<string, int|string>}|null
      */
     public function claim(string $scope): ?array
     {
@@ -50,8 +278,9 @@ final class CounterBuffer
                 redis.call('RENAME', KEYS[1], KEYS[2])
                 redis.call('HSET', KEYS[2], 'batch_id', ARGV[1])
             end
+            redis.call('HSETNX', KEYS[2], 'claimed_at', ARGV[2])
             return redis.call('HGETALL', KEYS[2])
-            LUA, 2, $this->key($scope, 'pending'), $this->key($scope, 'processing'), (string) Str::uuid());
+            LUA, 2, $this->key($scope, 'pending'), $this->key($scope, 'processing'), (string) Str::uuid(), now()->timestamp);
 
         if ($fields === []) {
             return null;
@@ -59,9 +288,16 @@ final class CounterBuffer
 
         $batch = array_column(array_chunk($fields, 2), 1, 0);
         $id = $batch['batch_id'];
-        unset($batch['batch_id']);
+        $claimedAt = (int) $batch['claimed_at'];
+        unset($batch['batch_id'], $batch['claimed_at']);
 
-        return ['id' => $id, 'counts' => array_map('intval', $batch)];
+        foreach ($batch as $key => $value) {
+            if ($scope !== self::PAGE_VIEWS || ! str_starts_with($key, self::TITLE_PREFIX)) {
+                $batch[$key] = (int) $value;
+            }
+        }
+
+        return ['id' => $id, 'claimedAt' => $claimedAt, 'counts' => $batch];
     }
 
     public function acknowledge(string $scope, string $id): void

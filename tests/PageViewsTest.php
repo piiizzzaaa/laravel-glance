@@ -19,6 +19,12 @@ final class PageViewsTest extends TestCase
         return [GlanceServiceProvider::class];
     }
 
+    protected function defineEnvironment($app): void
+    {
+        $app['config']->set('glance.page_view_dimensions', []);
+        $app['config']->set('glance.hourly_enabled', false);
+    }
+
     public function test_only_successful_html_gets_are_counted_by_route_name(): void
     {
         config(['glance.enabled' => true]);
@@ -82,6 +88,7 @@ final class PageViewsTest extends TestCase
         }
 
         $this->get('/welcome', ['Sec-Purpose' => 'prefetch;prerender'])->assertOk();
+        $this->get('/welcome', ['X-Livewire-Navigate' => '1'])->assertOk();
     }
 
     public function test_manual_mode_tracks_only_explicit_middleware_and_respects_host_exclusions(): void
@@ -236,5 +243,6 @@ final class PageViewsTest extends TestCase
         $this->assertSame([7, 0, 0, 0, 0, 0, 3], array_column($report, 'total'));
         $this->assertSame([4, 0, 0, 0, 0, 0, 3], array_column(array_column($report, 'groups'), 'Search'));
         $this->assertSame(1, $report['2026-12-01']['ungrouped']);
+        $this->assertSame(['search.index' => 7, 'home' => 2, 'other' => 1], $store->totalsByRoute($today->subDays(6), $today));
     }
 }

@@ -5,7 +5,6 @@ namespace Piiizzzaaa\Glance\Console;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Routing\Router;
-use Piiizzzaaa\Glance\Http\RecordPageView;
 use Piiizzzaaa\Glance\PageViews\PageViewPolicy;
 use Piiizzzaaa\Glance\PageViews\RouteGroups;
 
@@ -25,13 +24,7 @@ final class RoutesCommand extends Command
         $rows = [];
 
         foreach ($router->getRoutes() as $route) {
-            $middleware = $router->gatherRouteMiddleware($route);
-            $mode = match (true) {
-                in_array(RecordPageView::class, $middleware, true) => PageViewPolicy::EXPLICIT,
-                in_array(RecordPageView::class.':'.PageViewPolicy::AUTOMATIC, $middleware, true) => PageViewPolicy::AUTOMATIC,
-                $hasIncludes => PageViewPolicy::CONFIGURED,
-                default => null,
-            };
+            $mode = $policy->mode($route);
             $reason = $mode === null ? 'Outside Glance middleware' : $policy->skipReason($route, $mode);
             $name = $policy->routeName($route);
             $group = $name === null ? null : RouteGroups::matchGroup($name, $groups);

@@ -4,15 +4,45 @@ namespace Piiizzzaaa\Glance\Http;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Translation\Translator;
+use Illuminate\Http\Request;
 use Illuminate\Support\Number;
 
 final class DashboardLocale
 {
+    public const LANGUAGES = ['en' => 'English', 'de' => 'Deutsch', 'es' => 'Español', 'fr' => 'Français'];
+
+    private ?string $selected = null;
+
     public function __construct(private readonly Translator $translator) {}
+
+    public function useRequest(Request $request): void
+    {
+        $requested = $request->query('lang');
+
+        if (is_string($requested) && isset(self::LANGUAGES[$requested])) {
+            $this->selected = $requested;
+
+            if ($request->hasSession()) {
+                $request->session()->put('glance.locale', $requested);
+            }
+
+            return;
+        }
+
+        $stored = $request->hasSession() ? $request->session()->get('glance.locale') : null;
+        $this->selected = is_string($stored) && isset(self::LANGUAGES[$stored]) ? $stored : null;
+    }
 
     public function code(): string
     {
-        return str_replace('_', '-', $this->translator->getLocale());
+        return $this->selected ?? str_replace('_', '-', $this->translator->getLocale());
+    }
+
+    public function language(): string
+    {
+        $language = strtolower(explode('-', $this->code(), 2)[0]);
+
+        return isset(self::LANGUAGES[$language]) ? $language : 'en';
     }
 
     /**
@@ -28,9 +58,25 @@ final class DashboardLocale
         return str_contains($label, '::') ? $this->translate($label) : $label;
     }
 
-    public function date(string $date): string
+    public function date(string $date, string $format = 'D MMM'): string
     {
-        return CarbonImmutable::parse($date)->locale($this->code())->isoFormat('D MMM');
+        return CarbonImmutable::parse($date)->locale($this->code())->isoFormat($format);
+    }
+
+    /**
+     * @param  array<string, string>  $customLabels
+     */
+    public function dimensionValue(string $value, array $customLabels): string
+    {
+        if (array_key_exists($value, $customLabels)) {
+            return $this->label($customLabels[$value]);
+        }
+
+        return match ($value) {
+            'unknown', 'bot', 'desktop', 'mobile', 'tablet', 'campaign', 'direct', 'internal',
+            'search', 'social', 'referral', 'other' => $this->text('traffic_'.$value),
+            default => $value,
+        };
     }
 
     public function number(int|float $value, int $precision = 0): string
@@ -53,7 +99,7 @@ final class DashboardLocale
      */
     private function translate(string $key, array $replace = []): string
     {
-        $value = $this->translator->get($key, $replace);
+        $value = $this->translator->get($key, $replace, $this->selected);
 
         return $value === $key ? $this->translator->get($key, $replace, 'en') : $value;
     }

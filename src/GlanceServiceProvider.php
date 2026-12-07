@@ -6,11 +6,13 @@ use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\ServiceProvider;
 use Piiizzzaaa\Glance\Console\InstallCommand;
+use Piiizzzaaa\Glance\Console\PruneCommand;
 use Piiizzzaaa\Glance\Console\RoutesCommand;
 use Piiizzzaaa\Glance\Console\WorkCommand;
 use Piiizzzaaa\Glance\Events\AnalyticsEvent;
 use Piiizzzaaa\Glance\Events\CountAnalyticsEvent;
 use Piiizzzaaa\Glance\Http\RecordPageView;
+use Piiizzzaaa\Glance\PageViews\PageViewDimensions;
 use Piiizzzaaa\Glance\PageViews\PageViewPolicy;
 
 final class GlanceServiceProvider extends ServiceProvider
@@ -41,6 +43,10 @@ final class GlanceServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'glance');
 
+        if ($this->app->make(PageViewDimensions::class)->hasClientDimensions()) {
+            $this->loadRoutesFrom(__DIR__.'/../routes/signals.php');
+        }
+
         if ($this->app['config']->get('glance.preview_enabled')) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'glance');
             $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
@@ -51,7 +57,7 @@ final class GlanceServiceProvider extends ServiceProvider
                 __DIR__.'/../config/glance.php' => $this->app->configPath('glance.php'),
             ], 'glance-config');
 
-            $this->commands([InstallCommand::class, WorkCommand::class, RoutesCommand::class]);
+            $this->commands([InstallCommand::class, WorkCommand::class, RoutesCommand::class, PruneCommand::class]);
         }
     }
 }

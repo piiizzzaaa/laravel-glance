@@ -18,13 +18,15 @@ final class RouteGroupsTest extends TestCase
     {
         Route::get('/status', fn () => 'OK')->name('pulse');
         Route::get('/back-office', fn () => 'OK')->name('filament.admin.pages.dashboard');
+        Route::get('/api/status', fn () => 'OK')->name('platform.status');
+        Route::getRoutes()->refreshNameLookups();
         config([
             'glance.route_groups' => ['home' => ['home']],
             'glance.route_group_labels' => ['home' => 'glance::dashboard.home'],
         ]);
         $groups = $this->app->make(RouteGroups::class);
 
-        $this->assertSame(['home' => ['home']], $groups->patterns());
-        $this->assertSame(['home' => 'glance::dashboard.home'], $groups->labels($groups->patterns()));
+        $this->assertSame(['home' => ['home'], 'api' => ['api', 'api.*', 'platform.status']], $groups->patterns());
+        $this->assertSame(['home' => 'glance::dashboard.home', 'api' => 'glance::dashboard.api'], $groups->labels($groups->patterns()));
     }
 }
