@@ -1,0 +1,35 @@
+{
+    "name": "piiizzzaaa/laravel-glance",
+    "description": "Lightweight, privacy-conscious web analytics for Laravel.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "illuminate/console": "^13.0",
+        "illuminate/contracts": "^13.0",
+        "illuminate/support": "^13.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Piiizzzaaa\\Glance\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Piiizzzaaa\\Glance\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Piiizzzaaa\\Glance\\GlanceServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    }
+}

@@ -1,0 +1,38 @@
+# Composer library
+/vendor/
+/composer.lock
+/auth.json
+
+# Local environment
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# PHPUnit
+/phpunit.xml
+/.phpunit.cache/
+/.phpunit.result.cache
+
+# PhpStorm
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Icon[[:cntrl:]]
+.DocumentRevisions-V100/
+.fseventsd/
+.Spotlight-V100/
+.TemporaryItems/
+.Trashes/
+.VolumeIcon.icns
+.AppleDB/
+.AppleDesktop/
+.apdisk
+__MACOSX/
