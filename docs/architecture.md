@@ -23,13 +23,17 @@ Glance is installed into a Laravel host through Composer. Keep the package indep
 | `GLANCE_PATH` | `glance.path` | `glance` | Mounts the preview at a path such as `/glance` or `/admin/analytics`. |
 | `GLANCE_REDIS_CONNECTION` | `glance.redis_connection` | `default` | Selects a named Laravel Redis connection. |
 | `GLANCE_REDIS_PREFIX` | `glance.redis_prefix` | `glance` | Separates buffers for Glance installations with otherwise shared Redis key prefixes. |
-| Set in host config | `glance.route_groups` | `[]` | Defines dashboard groups as labels mapped to lists of route names or wildcard patterns. |
+| Set in host config | `glance.route_groups` | `[]` | Defines dashboard groups as IDs mapped to lists of route names or wildcard patterns. |
+| Set in host config | `glance.route_group_labels` | `[]` | Maps stable group IDs to display labels or translation keys. |
+| Set in host config | `glance.package_groups` | Pulse and Filament enabled | Allows a host to disable the detected built-in reporting group for either integration. |
 | Set in host config | `glance.events` | `[]` | Lists event names to count, mapped to dashboard labels. |
 | Set in host config | `glance.event_measurements` | `[]` | Defines optional numeric event properties to count in daily buckets. |
 
 Laravel merges package defaults with host configuration under `glance`. The host may publish and edit `config/glance.php`; without publishing, environment values are read through the package defaults. Change environment settings before rebuilding config and route caches. Use `route('glance.preview')` for links once the preview route is registered.
 
 The preview route uses Laravel's `web` and `auth` middleware and requires the `viewGlance` gate. The host defines that gate. Laradigi grants it to CMS admins.
+
+The preview loads its translations from `lang/{locale}/dashboard.php` through Laravel's package namespace. The active application locale controls labels and formatting. Stable group IDs remain in filter URLs and aggregate counts are independent of rendered labels.
 
 ## Event contract
 

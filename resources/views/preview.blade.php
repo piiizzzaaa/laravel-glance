@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ $locale->code() }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,26 +43,26 @@
         <header>
             <img src="{{ route('glance.logo') }}" alt="" width="96" height="96">
             <h1>Laravel Glance</h1>
-            <p>Development preview</p>
+            <p>{{ $locale->text('preview') }}</p>
         </header>
         <section aria-labelledby="page-views">
-            <h2 id="page-views">Page views today</h2>
-            <p class="metric">{{ $pageViewsToday === null ? 'Awaiting migration' : number_format($pageViewsToday) }}</p>
+            <h2 id="page-views">{{ $locale->text('page_views_today') }}</h2>
+            <p class="metric">{{ $pageViewsToday === null ? $locale->text('awaiting_migration') : $locale->number($pageViewsToday) }}</p>
         </section>
         @if ($trend !== [])
             <section aria-labelledby="page-views-trend">
                 <div class="trend-header">
-                    <h2 id="page-views-trend">Page views over the last 7 days</h2>
+                    <h2 id="page-views-trend">{{ $locale->text('seven_days') }}</h2>
                     @if ($groupLabels !== [])
                         <form class="trend-filter" action="{{ route('glance.preview') }}" method="get">
-                            <label for="trend-group">Route group</label>
+                            <label for="trend-group">{{ $locale->text('route_group') }}</label>
                             <select id="trend-group" name="group">
-                                <option value="">All routes</option>
-                                @foreach ($groupLabels as $label)
-                                    <option value="{{ $label }}" @selected($selectedGroup === (string) $label)>{{ $label }}</option>
+                                <option value="">{{ $locale->text('all_routes') }}</option>
+                                @foreach ($groupLabels as $group => $label)
+                                    <option value="{{ $group }}" @selected($selectedGroup === (string) $group)>{{ $locale->label($label) }}</option>
                                 @endforeach
                             </select>
-                            <button type="submit">Apply</button>
+                            <button type="submit">{{ $locale->text('apply') }}</button>
                         </form>
                     @endif
                 </div>
@@ -70,10 +70,10 @@
                     @foreach ($trend as $date => $views)
                         <li>
                             <div class="trend-column">
-                                <span>{{ number_format($views) }}</span>
+                                <span>{{ $locale->number($views) }}</span>
                                 <span class="trend-bar" aria-hidden="true" style="--bar-height: {{ 7 * $views / $trendMax }}rem"></span>
                             </div>
-                            <time datetime="{{ $date }}">{{ \Carbon\CarbonImmutable::parse($date)->format('d M') }}</time>
+                            <time datetime="{{ $date }}">{{ $locale->date($date) }}</time>
                         </li>
                     @endforeach
                 </ul>
@@ -81,18 +81,18 @@
         @endif
         @if ($groupReport !== null)
             <section aria-labelledby="route-groups">
-                <h2 id="route-groups">Page views by route group</h2>
+                <h2 id="route-groups">{{ $locale->text('page_views_by_group') }}</h2>
                 <dl>
-                    @foreach ($groupReport['groups'] as $label => $views)
+                    @foreach ($groupReport['groups'] as $group => $views)
                         <div>
-                            <dt>{{ $label }}</dt>
-                            <dd>{{ number_format($views) }}</dd>
+                            <dt>{{ $locale->label($groupLabels[$group]) }}</dt>
+                            <dd>{{ $locale->number($views) }}</dd>
                         </div>
                     @endforeach
                     @if ($groupReport['ungrouped'] > 0)
                         <div>
-                            <dt>Ungrouped routes</dt>
-                            <dd>{{ number_format($groupReport['ungrouped']) }}</dd>
+                            <dt>{{ $locale->text('ungrouped_routes') }}</dt>
+                            <dd>{{ $locale->number($groupReport['ungrouped']) }}</dd>
                         </div>
                     @endif
                 </dl>
@@ -100,15 +100,15 @@
         @endif
         @if ($eventLabels !== [])
             <section aria-labelledby="custom-events">
-                <h2 id="custom-events">Custom events today</h2>
+                <h2 id="custom-events">{{ $locale->text('events_today') }}</h2>
                 @if ($eventCounts === null)
-                    <p>Awaiting migration</p>
+                    <p>{{ $locale->text('awaiting_migration') }}</p>
                 @else
                     <dl>
                         @foreach ($eventLabels as $name => $label)
                             <div>
-                                <dt>{{ $label }}</dt>
-                                <dd>{{ number_format($eventCounts[$name]) }}</dd>
+                                <dt>{{ $locale->label($label) }}</dt>
+                                <dd>{{ $locale->number($eventCounts[$name]) }}</dd>
                             </div>
                         @endforeach
                     </dl>
@@ -117,27 +117,35 @@
         @endif
         @if ($eventMeasurements === null)
             <section aria-labelledby="event-measurements">
-                <h2 id="event-measurements">Event measurements today</h2>
-                <p>Awaiting migration</p>
+                <h2 id="event-measurements">{{ $locale->text('measurements_today') }}</h2>
+                <p>{{ $locale->text('awaiting_migration') }}</p>
             </section>
         @elseif ($eventMeasurements !== [])
             <section aria-labelledby="event-measurements">
-                <h2 id="event-measurements">Event measurements today</h2>
+                <h2 id="event-measurements">{{ $locale->text('measurements_today') }}</h2>
                 <table class="measurement-table" aria-describedby="estimate-note">
                     <thead>
-                        <tr><th scope="col">Measurement</th><th scope="col">Samples</th><th scope="col">Median</th><th scope="col">p95</th></tr>
+                        <tr>
+                            <th scope="col">{{ $locale->text('measurement') }}</th>
+                            <th scope="col">{{ $locale->text('samples') }}</th>
+                            <th scope="col">{{ $locale->text('median') }}</th>
+                            <th scope="col">{{ $locale->text('p95') }}</th>
+                        </tr>
                     </thead>
                     <tbody>
                         @foreach ($eventMeasurements as $measurement)
                             <tr>
-                                <th scope="row">{{ $measurement['label'] }}</th>
-                                <td>{{ number_format($measurement['samples']) }}</td>
+                                <th scope="row">{{ $locale->label($measurement['label']) }}</th>
+                                <td>{{ $locale->number($measurement['samples']) }}</td>
                                 @foreach (['median', 'p95'] as $percentile)
                                     <td>
                                         @if ($measurement[$percentile] === null)
                                             —
                                         @else
-                                            ≤ {{ number_format(ceil($measurement[$percentile] * 100 / $measurement['divisor']) / 100, 2) }} {{ $measurement['unit'] }}
+                                            ≤ {{ $locale->text('value_with_unit', [
+                                                'value' => $locale->number(ceil($measurement[$percentile] * 100 / $measurement['divisor']) / 100, 2),
+                                                'unit' => $measurement['unit'],
+                                            ]) }}
                                         @endif
                                     </td>
                                 @endforeach
@@ -145,19 +153,19 @@
                         @endforeach
                     </tbody>
                 </table>
-                <p id="estimate-note">Percentiles are estimated upper bounds.</p>
+                <p id="estimate-note">{{ $locale->text('estimate_note') }}</p>
             </section>
         @endif
         <section aria-labelledby="status">
-            <h2 id="status">Integration status</h2>
+            <h2 id="status">{{ $locale->text('integration_status') }}</h2>
             <dl>
                 <div>
-                    <dt>Laravel package</dt>
-                    <dd data-active>Loaded</dd>
+                    <dt>{{ $locale->text('laravel_package') }}</dt>
+                    <dd data-active>{{ $locale->text('loaded') }}</dd>
                 </div>
                 <div>
-                    <dt>Custom events</dt>
-                    <dd @if ($recordingEnabled) data-active @endif>{{ $recordingEnabled ? 'Enabled' : 'Disabled' }}</dd>
+                    <dt>{{ $locale->text('custom_events') }}</dt>
+                    <dd @if ($recordingEnabled) data-active @endif>{{ $locale->text($recordingEnabled ? 'enabled' : 'disabled') }}</dd>
                 </div>
             </dl>
         </section>

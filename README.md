@@ -81,11 +81,17 @@ Each label lists exact route names or wildcard patterns. The first matching grou
 
 The seven-day chart includes today and shows zero for dates without page views. Its route group filter uses the same grouping rules as the daily summary.
 
+Glance adds reporting groups for Pulse and Filament when those packages register routes. It uses the route names, so custom paths and multiple Filament panels work. Add the middleware to internal routes only when you want to collect their usage. To opt in to Pulse, add `glance.pageview` to the host's `pulse.middleware` list. For a Filament panel, add it to the panel's authenticated middleware, preserving its authorization middleware. Set `package_groups.pulse` or `package_groups.filament` to `false` in the Glance config to hide that built-in group. Custom Glance route groups take precedence over package groups.
+
+Use the optional `route_group_labels` map to set display labels independently of stable group IDs. Group, event and measurement labels can be plain text or namespaced Laravel translation keys.
+
 ## Preview
 
 Set `GLANCE_PREVIEW_ENABLED=true` and define a `viewGlance` gate in your application to make `/glance` available to authorized users. The preview reports the package and custom-event status.
 
 Set `GLANCE_PATH=admin/analytics` in your application's environment to mount Glance at `/admin/analytics`. You can also set `path` in the published `config/glance.php`. Choose a path available in your application and rebuild any configuration and route caches after changing it. Use the named route `glance.preview` when linking to the preview.
+
+The dashboard ships in English, German, Spanish and French. It follows the active Laravel locale and uses English when neither the active nor the host fallback locale provides a string. Override individual strings in `lang/vendor/glance/{locale}/dashboard.php`. PHP's Intl extension provides locale-aware number formatting when available.
 
 ## Development
 

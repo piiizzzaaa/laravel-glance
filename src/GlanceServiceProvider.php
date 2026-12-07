@@ -22,6 +22,7 @@ final class GlanceServiceProvider extends ServiceProvider
         $this->app['router']->aliasMiddleware('glance.pageview', RecordPageView::class);
         $this->app['events']->listen(AnalyticsEvent::class, CountAnalyticsEvent::class);
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'glance');
 
         if ($this->app['config']->get('glance.preview_enabled')) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'glance');
