@@ -22,6 +22,8 @@
         dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .8rem 0; border-top: 1px solid var(--line); }
         dd { margin: 0; color: var(--muted); }
         dd[data-active] { color: var(--accent); font-weight: 600; }
+        section + section { margin-top: 1rem; }
+        .metric { margin: 0; font-size: 2rem; font-weight: 700; }
     </style>
 </head>
 <body>
@@ -31,6 +33,29 @@
             <h1>Laravel Glance</h1>
             <p>Development preview</p>
         </header>
+        <section aria-labelledby="page-views">
+            <h2 id="page-views">Page views today</h2>
+            <p class="metric">{{ $pageViewsToday === null ? 'Awaiting migration' : number_format($pageViewsToday) }}</p>
+        </section>
+        @if ($groupReport !== null)
+            <section aria-labelledby="route-groups">
+                <h2 id="route-groups">Page views by route group</h2>
+                <dl>
+                    @foreach ($groupReport['groups'] as $label => $views)
+                        <div>
+                            <dt>{{ $label }}</dt>
+                            <dd>{{ number_format($views) }}</dd>
+                        </div>
+                    @endforeach
+                    @if ($groupReport['ungrouped'] > 0)
+                        <div>
+                            <dt>Ungrouped routes</dt>
+                            <dd>{{ number_format($groupReport['ungrouped']) }}</dd>
+                        </div>
+                    @endif
+                </dl>
+            </section>
+        @endif
         <section aria-labelledby="status">
             <h2 id="status">Integration status</h2>
             <dl>
@@ -41,10 +66,6 @@
                 <div>
                     <dt>Custom events</dt>
                     <dd @if ($recordingEnabled) data-active @endif>{{ $recordingEnabled ? 'Enabled' : 'Disabled' }}</dd>
-                </div>
-                <div>
-                    <dt>Traffic metrics</dt>
-                    <dd>Awaiting storage</dd>
                 </div>
             </dl>
         </section>

@@ -4,6 +4,8 @@ namespace Piiizzzaaa\Glance;
 
 use Illuminate\Support\ServiceProvider;
 use Piiizzzaaa\Glance\Console\InstallCommand;
+use Piiizzzaaa\Glance\Console\WorkCommand;
+use Piiizzzaaa\Glance\Http\RecordPageView;
 
 final class GlanceServiceProvider extends ServiceProvider
 {
@@ -15,6 +17,9 @@ final class GlanceServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->app['router']->aliasMiddleware('glance.pageview', RecordPageView::class);
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+
         if ($this->app['config']->get('glance.preview_enabled')) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'glance');
             $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
@@ -25,7 +30,7 @@ final class GlanceServiceProvider extends ServiceProvider
                 __DIR__.'/../config/glance.php' => $this->app->configPath('glance.php'),
             ], 'glance-config');
 
-            $this->commands([InstallCommand::class]);
+            $this->commands([InstallCommand::class, WorkCommand::class]);
         }
     }
 }

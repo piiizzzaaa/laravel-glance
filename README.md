@@ -2,7 +2,7 @@
 
 <img src="glance.png" alt="Laravel Glance logo" width="120">
 
-Glance is a lightweight, privacy-conscious web analytics package for Laravel. This initial version integrates with Laravel's package discovery and exposes an API for custom events. Automatic page views, Redis ingestion, storage, and the dashboard are planned.
+Glance is a lightweight, privacy-conscious web analytics package for Laravel. It records server-side page views on selected routes, shows a daily total, and exposes an API for custom events.
 
 ## Local installation
 
@@ -24,7 +24,35 @@ use Piiizzzaaa\Glance\Facades\Glance;
 Glance::record('download', ['format' => 'pdf']);
 ```
 
-The call dispatches an `AnalyticsEvent` through Laravel's event dispatcher when enabled. Event storage will be added with the ingestion pipeline.
+The call dispatches an `AnalyticsEvent` through Laravel's event dispatcher when enabled. Custom-event storage is planned.
+
+## Page views
+
+Run `php artisan migrate` to create the Glance aggregate tables. Configure a Redis connection in the host, set `GLANCE_REDIS_CONNECTION` to its name if it is different from `default`, and enable recording with `GLANCE_ENABLED=true`. Prefer a connection with short connection and read timeouts for request capture.
+
+For a local Redis instance, follow the [Redis installation guide](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/).
+
+Apply the `glance.pageview` middleware to a named route that returns HTML. For example:
+
+```php
+Route::get('/', HomeController::class)->middleware('glance.pageview')->name('home');
+```
+
+Run `php artisan glance:work` to persist a buffered batch. For local development, `php artisan glance:work --watch` checks for new counts every five seconds. The preview shows today's persisted total in the app's timezone. Collection contributes only the calendar day and route name to the buffer. A request continues if its Redis write fails, and that page view is skipped.
+
+### Route groups in the dashboard
+
+Define reporting groups under `route_groups` in the host application's `config/glance.php`:
+
+```php
+'route_groups' => [
+    'Home' => ['home'],
+    'Search' => ['search.*'],
+    'Content' => ['articles.show', 'collections.*'],
+],
+```
+
+Each label lists exact route names or wildcard patterns. The first matching group gets the count. Routes without a match appear under **Ungrouped routes** once they have views. Group definitions are applied when the dashboard is rendered, including to previously stored counts. Use the middleware on individual routes or a Laravel route group to select which requests are captured.
 
 ## Preview
 
