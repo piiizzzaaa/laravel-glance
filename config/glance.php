@@ -20,6 +20,7 @@ return [
     'preview_enabled' => env('GLANCE_PREVIEW_ENABLED', false),
     'live_enabled' => env('GLANCE_LIVE_ENABLED', true),
     'hourly_enabled' => env('GLANCE_HOURLY_ENABLED', true),
+    'performance_enabled' => env('GLANCE_PERFORMANCE_ENABLED', true),
     'redis_connection' => env('GLANCE_REDIS_CONNECTION', 'default'),
     'redis_prefix' => env('GLANCE_REDIS_PREFIX', 'glance'),
     'retention_days' => env('GLANCE_RETENTION_DAYS', 90),

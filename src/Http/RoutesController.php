@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
 use Piiizzzaaa\Glance\PageViews\PageViewDimensions;
+use Piiizzzaaa\Glance\PageViews\PageViewPerformance;
 use Piiizzzaaa\Glance\PageViews\PageViewQueryParameters;
 use Piiizzzaaa\Glance\PageViews\PageViewStore;
 use Piiizzzaaa\Glance\PageViews\PageViewTargets;
@@ -27,6 +28,7 @@ final class RoutesController
         PageViewTitles $titles,
         PageViewQueryParameters $queryParameters,
         PageViewDimensions $dimensions,
+        PageViewPerformance $performance,
     ): View {
         abort_unless(config('glance.preview_enabled'), 404);
         $locale->useRequest($request);
@@ -75,6 +77,7 @@ final class RoutesController
             'hasCounts' => $counts !== null,
             'routeTitles' => $titles->forPaths(array_column($entries, 'name'), [''], $locale->code()),
             'targetTitles' => $targetTitles,
+            'performance' => $performance->between($filters->from, $filters->through, array_column($entries, 'name'), $visibleTargets),
             'queryValues' => $queryParameters->between($filters->from, $filters->through, $search, array_column($inScope, 'name')),
             'groupLabels' => $routeGroups->labels($groups),
         ]);

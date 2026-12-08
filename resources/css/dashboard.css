@@ -287,6 +287,14 @@ h2 { margin: 0 0 .75rem; font-size: 1rem; line-height: 1.35; font-weight: 680; }
 }
 .coming-soon-icon .report-icon { width: 1.55rem; height: 1.55rem; }
 .coming-soon h2 { margin: 0; font-size: clamp(1.35rem, 3vw, 1.9rem); }
+.health-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+.health-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem .7rem; margin-bottom: .65rem; }
+.health-heading h2 { margin: 0; }
+.health-state { padding: .12rem .45rem; border: 1px solid var(--border); border-radius: .35rem; background: var(--page); color: var(--muted); font-size: .75rem; font-weight: 650; }
+.health-state--ok { background: var(--selected); color: var(--accent); }
+.health-grid dl div { padding-block: .45rem; }
+.health-grid dd { color: var(--ink); }
+.health-grid .report-context { margin-top: .5rem; }
 .summary-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
 @container (min-width: 36rem) {
     .summary-grid:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -482,6 +490,26 @@ table { width: 100%; border-collapse: collapse; }
 .route-tree-label small { display: block; color: var(--muted); font-size: .74rem; }
 .route-tree-label .route-tree-meta { display: flex; flex-wrap: wrap; column-gap: .55rem; }
 .route-tree-count { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.route-tree-stats {
+    display: grid;
+    grid-template-columns: 7rem auto;
+    align-items: baseline;
+    gap: .5rem;
+    text-align: end;
+}
+.route-tree-performance { display: grid; grid-template-columns: repeat(2, 8rem); gap: .5rem; font-variant-numeric: tabular-nums; }
+.route-tree-performance-note { margin-top: .5rem; }
+@container (max-width: 39rem) {
+    .route-tree-stats { display: contents; }
+    .route-tree-header .route-tree-performance { display: none; }
+    .route-tree-row .route-tree-performance {
+        grid-column: 1 / -1;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        color: var(--muted);
+        font-size: .73rem;
+    }
+    .route-tree-metric-label.sr-only { position: static; width: auto; height: auto; clip-path: none; white-space: normal; }
+}
 .route-tree-overflow {
     padding: .45rem var(--tree-gutter) .45rem calc(var(--tree-gutter) + 1.2rem);
     border-top: 1px solid var(--border);

@@ -1,11 +1,13 @@
 @php
     $onRoutes = $currentPage === 'routes';
     $onLive = $currentPage === 'live';
+    $onHealth = $currentPage === 'health';
     $onTraffic = $currentPage === 'traffic';
     $onPending = $currentPage === 'coming-soon';
     [$pageLabel, $pageRoute] = match ($currentPage) {
         'routes' => ['all_routes', 'glance.routes'],
         'live' => ['menu_live', 'glance.live.page'],
+        'health' => ['health', 'glance.health'],
         'page-views' => ['page_views', 'glance.page-views'],
         'traffic' => ['traffic_'.$dimension, 'glance.traffic.'.$dimension],
         'coming-soon' => [$pendingLabel, $pendingReport === null ? 'glance.events' : 'glance.traffic.pending'],
@@ -47,6 +49,12 @@
             'current' => $onPending && $pendingReport === null,
         ];
     }
+    $reportLinks[] = [
+        'icon' => 'health',
+        'label' => $locale->text('health'),
+        'url' => route('glance.health', $filters->query(), absolute: false),
+        'current' => $onHealth,
+    ];
     $menuSections = ['reports' => $reportLinks, 'traffic' => $trafficLinks];
 @endphp
 <!doctype html>
@@ -73,6 +81,9 @@
                         <span class="sr-only">{{ $locale->text('data_updated_at') }}</span>
                         <time></time>
                     </span>
+                @elseif ($onHealth)
+                    {{ $locale->text('health_checked') }}
+                    <time datetime="{{ $checkedAt->toIso8601String() }}">{{ $locale->date($checkedAt->toIso8601String(), 'L LT') }}</time>
                 @else
                     <time datetime="{{ $filters->from->toDateString() }}">{{ $locale->date($filters->from->toDateString(), 'L') }}</time>
                     @if (!$filters->from->isSameDay($filters->through))
@@ -132,7 +143,7 @@
                 </header>
                 <div class="sidebar-content">
                     <span class="sr-only" role="status" data-filter-status data-message="{{ $locale->text('filter_pending') }}"></span>
-                    @unless ($onLive)
+                    @unless ($onLive || $onHealth)
                         @include('glance::partials.dashboard-filters')
                     @endunless
                     <nav class="panel-links" aria-label="{{ $locale->text('route_navigation') }}">
@@ -161,7 +172,7 @@
 
         <main class="stage" id="glance-content">
             <div class="stage-content">
-                @if (!$onLive && $filters->invalidRange)
+                @if (!$onLive && !$onHealth && $filters->invalidRange)
                     <p class="filter-error" role="status">{{ $locale->text('invalid_range') }}</p>
                 @endif
                 @yield('content')

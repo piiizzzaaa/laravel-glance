@@ -26,6 +26,8 @@ final class CounterBuffer
 
     public const HOURLY_PREFIX = 'hourly:';
 
+    public const PERFORMANCE_PREFIX = 'performance:';
+
     private const LIVE_WINDOW_SECONDS = 60;
 
     private const LIVE_TICKER_LIMIT = 25;
@@ -57,10 +59,12 @@ final class CounterBuffer
         ?int $responseMicros = null,
         ?int $htmlBytes = null,
         ?int $hour = null,
+        bool $persistPerformance = false,
     ): void {
         $live = self::liveEnabled();
 
-        if (! $live && $dimensions === [] && $target === null && $title === null && $query === [] && $hour === null) {
+        $persistPerformance = $persistPerformance && ($responseMicros !== null || $htmlBytes !== null);
+        if (! $live && ! $persistPerformance && $dimensions === [] && $target === null && $title === null && $query === [] && $hour === null) {
             $this->increment(self::PAGE_VIEWS, $day, $route);
 
             return;
@@ -103,6 +107,9 @@ final class CounterBuffer
             $this->dimensionField($day, 'referrer', 'other', $route),
             $observation, self::LIVE_TICKER_LIMIT - 1,
             $responseMicros ?? '', $htmlBytes ?? '',
+            $persistPerformance ? self::PERFORMANCE_PREFIX.json_encode([$day, $route, ''], JSON_THROW_ON_ERROR) : '',
+            $persistPerformance && $target !== null
+                ? self::PERFORMANCE_PREFIX.json_encode([$day, $route, $target], JSON_THROW_ON_ERROR) : '',
         ];
 
         $this->redis()->eval(<<<'LUA'
@@ -126,7 +133,20 @@ final class CounterBuffer
                     redis.call('HSET', KEYS[1], ARGV[5], ARGV[6])
                 end
             end
-            for index = 13, #ARGV do
+            for index = 13, 14 do
+                local prefix = ARGV[index]
+                if prefix ~= '' then
+                    if ARGV[11] ~= '' then
+                        redis.call('HINCRBY', KEYS[1], prefix .. ':response_us', ARGV[11])
+                        redis.call('HINCRBY', KEYS[1], prefix .. ':timed', 1)
+                    end
+                    if ARGV[12] ~= '' then
+                        redis.call('HINCRBY', KEYS[1], prefix .. ':html_bytes', ARGV[12])
+                        redis.call('HINCRBY', KEYS[1], prefix .. ':sized', 1)
+                    end
+                end
+            end
+            for index = 15, #ARGV do
                 redis.call('HINCRBY', KEYS[1], ARGV[index], 1)
             end
             if KEYS[3] and redis.call('INCR', KEYS[3]) == 1 then
@@ -308,6 +328,80 @@ final class CounterBuffer
             end
             return 0
             LUA, 1, $this->key($scope, 'processing'), $id);
+    }
+
+    public function publishWorkerSnapshot(array $snapshot): void
+    {
+        $this->redis()->setex($this->key(self::PAGE_VIEWS, 'worker'), 7 * 86400, json_encode($snapshot, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @return array{worker: array|null, pending: int, processing: int, bytes: int|null, temporary_bytes: int|null, partial: bool}
+     */
+    public function health(): array
+    {
+        $redis = $this->redis();
+        $snapshot = $redis->get($this->key(self::PAGE_VIEWS, 'worker'));
+        $worker = is_string($snapshot) ? json_decode($snapshot, true) : null;
+        $report = [
+            'worker' => is_array($worker) && isset($worker['checked_at'], $worker['watching'], $worker['healthy']) ? $worker : null,
+            'pending' => 0,
+            'processing' => 0,
+            'bytes' => 0,
+            'temporary_bytes' => 0,
+            'partial' => false,
+        ];
+
+        foreach ([self::PAGE_VIEWS, self::EVENTS] as $scope) {
+            [$pending, $processing, $bytes, $temporary, $complete] = $redis->eval(<<<'LUA'
+                local pending = redis.call('HLEN', KEYS[1])
+                local processing = redis.call('HLEN', KEYS[2])
+                    - redis.call('HEXISTS', KEYS[2], 'batch_id') - redis.call('HEXISTS', KEYS[2], 'claimed_at')
+                local probe = redis.pcall('MEMORY', 'USAGE', KEYS[1])
+                if type(probe) == 'table' and probe.err then
+                    return { pending, processing, -1, -1, 0 }
+                end
+
+                local prefix = string.sub(KEYS[1], 1, -8)
+                local pattern = string.gsub(prefix, '([\\%*%?%[%]])', '\\%1') .. '*'
+                local cursor, keys, bytes, temporary = '0', 0, 0, 0
+                local seen = {}
+                for iteration = 1, 8 do
+                    local scan = redis.pcall('SCAN', cursor, 'MATCH', pattern, 'COUNT', 200)
+                    if scan.err then
+                        return { pending, processing, -1, -1, 0 }
+                    end
+                    cursor = scan[1]
+                    for _, key in ipairs(scan[2]) do
+                        if not seen[key] then
+                            if keys == 1500 then
+                                return { pending, processing, bytes, temporary, 0 }
+                            end
+                            seen[key] = true
+                            keys = keys + 1
+                            local size = redis.call('MEMORY', 'USAGE', key) or 0
+                            bytes = bytes + size
+                            local state = string.sub(key, #prefix + 1)
+                            if string.match(state, '^live:') or string.match(state, '^signal:') or string.match(state, '^referrers:') then
+                                temporary = temporary + size
+                            end
+                        end
+                    end
+                    if cursor == '0' then
+                        break
+                    end
+                end
+                return { pending, processing, bytes, temporary, cursor == '0' and 1 or 0 }
+                LUA, 2, $this->key($scope, 'pending'), $this->key($scope, 'processing'));
+
+            $report['pending'] += $pending;
+            $report['processing'] += $processing;
+            $report['bytes'] = $bytes < 0 || $report['bytes'] === null ? null : $report['bytes'] + $bytes;
+            $report['temporary_bytes'] = $temporary < 0 || $report['temporary_bytes'] === null ? null : $report['temporary_bytes'] + $temporary;
+            $report['partial'] = $report['partial'] || ! $complete;
+        }
+
+        return $report;
     }
 
     private function redis(): Connection

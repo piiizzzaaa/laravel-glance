@@ -17,7 +17,4 @@
         <small>{{ $locale->text('no_recorded_targets') }}</small>
     @endif
 </span>
-<span class="route-tree-count">
-    <span class="sr-only">{{ $locale->text('page_views') }}</span>
-    {{ $hasCounts ? $locale->number($entry['views']) : '—' }}
-</span>
+@include('glance::partials.route-tree-stats', ['views' => $hasCounts ? $entry['views'] : null, 'metrics' => $performance[$entry['name']][''] ?? []])

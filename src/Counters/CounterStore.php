@@ -37,8 +37,19 @@ final class CounterStore
 
             $cutoff = $claimedAt === null ? null : $this->retention->firstDay();
             $firstDay = $cutoff?->toDateString();
+            $performance = [];
 
             foreach ($counts as $key => $count) {
+                if ($scope === CounterBuffer::PAGE_VIEWS && str_starts_with($key, CounterBuffer::PERFORMANCE_PREFIX)) {
+                    $separator = strrpos($key, ':');
+                    $prefixLength = strlen(CounterBuffer::PERFORMANCE_PREFIX);
+                    $identity = substr($key, $prefixLength, $separator - $prefixLength);
+                    $metric = substr($key, $separator + 1);
+                    $performance[$identity][$metric] = (int) $count;
+
+                    continue;
+                }
+
                 if ($scope === CounterBuffer::PAGE_VIEWS && str_starts_with($key, CounterBuffer::TITLE_PREFIX)) {
                     [$route, $path, $locale] = json_decode(
                         substr($key, strlen(CounterBuffer::TITLE_PREFIX)), true, flags: JSON_THROW_ON_ERROR,
@@ -128,6 +139,18 @@ final class CounterStore
 
                 [$day, $name] = explode('|', $key, 2);
                 $this->increment($connection, $table, ['day' => $day, $dimension => $name], $counter, $count, $firstDay);
+            }
+
+            ksort($performance);
+            foreach ($performance as $key => $metrics) {
+                [$day, $route, $path] = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
+                if ($firstDay !== null && $day < $firstDay) {
+                    continue;
+                }
+
+                $identity = ['day' => $day, 'route' => $route, 'path' => $path];
+                $connection->table('glance_page_view_performance')->insertOrIgnore($identity);
+                $connection->table('glance_page_view_performance')->where($identity)->incrementEach($metrics);
             }
         }, 3);
     }

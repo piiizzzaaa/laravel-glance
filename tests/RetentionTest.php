@@ -33,10 +33,12 @@ final class RetentionTest extends TestCase
         ], now()->timestamp);
 
         $this->artisan('glance:prune --dry-run')->assertSuccessful();
+        $this->assertDatabaseMissing('glance_health', ['name' => 'prune']);
         $this->assertDatabaseHas('glance_page_view_batches', ['id' => 'old']);
         $this->assertDatabaseHas('glance_page_views', ['day' => '2026-12-05', 'route' => 'archive']);
         $this->assertDatabaseMissing('glance_page_views', ['route' => 'discard']);
         $this->artisan('glance:prune')->assertSuccessful();
+        $this->assertDatabaseHas('glance_health', ['name' => 'prune', 'completed_at' => now()->timestamp, 'deleted_rows' => 3]);
         $this->assertDatabaseMissing('glance_page_view_batches', ['id' => 'old']);
         $this->assertDatabaseMissing('glance_page_titles', ['title' => 'Archive']);
         $this->assertDatabaseMissing('glance_page_views', ['day' => '2026-12-05']);

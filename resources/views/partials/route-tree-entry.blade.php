@@ -14,10 +14,7 @@
                                 <small>{{ $targetTitles[$entry['name']][$path['path']] }}</small>
                             @endif
                         </span>
-                        <span class="route-tree-count">
-                            <span class="sr-only">{{ $locale->text('page_views') }}</span>
-                            {{ $locale->number($path['views']) }}
-                        </span>
+                        @include('glance::partials.route-tree-stats', ['views' => $path['views'], 'metrics' => $performance[$entry['name']][$path['path']] ?? []])
                     </li>
                 @endforeach
                 @if ($branch['hasMore'])

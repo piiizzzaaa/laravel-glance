@@ -94,6 +94,20 @@ final class DashboardLocale
         return number_format($value, $precision, $decimal, $group);
     }
 
+    public function bytes(int|float|null $bytes): string
+    {
+        if ($bytes === null) {
+            return '—';
+        }
+
+        return match (true) {
+            $bytes < 1024 => $this->number($bytes).' B',
+            $bytes < 1048576 => $this->number($bytes / 1024, 1).' KiB',
+            $bytes < 1073741824 => $this->number($bytes / 1048576, 1).' MiB',
+            default => $this->number($bytes / 1073741824, 1).' GiB',
+        };
+    }
+
     /**
      * @param  array<string, string>  $replace
      */

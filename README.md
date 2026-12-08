@@ -25,7 +25,7 @@ Add the Glance GitHub repository to the host application's Composer configuratio
 
 ```sh
 composer config repositories.glance vcs https://github.com/piiizzzaaa/laravel-glance.git
-composer require piiizzzaaa/laravel-glance:0.1.0
+composer require piiizzzaaa/laravel-glance:0.2.0
 php artisan glance:install
 ```
 
@@ -104,6 +104,14 @@ Glance keeps a rolling window of 90 calendar days by default, including today in
 
 The worker skips expired observations from delayed batches. It accepts a claimed batch for up to 90 days and retains its deduplication receipt for that period. Existing receipts receive a timestamp when the retention migration runs. Stop old workers before the upgrade, apply migrations, then start workers with the updated package.
 
+### Glance Health
+
+Open **Glance Health** from the dashboard or at `/glance/health` with the default base path. The page uses the same `viewGlance` gate as the other reports. It shows the last worker signal, whether the worker is retrying or has a stale signal, its PHP allocation, process RSS on Linux, and CPU usage averaged between signals as a percentage of one core. A watch worker writes a signal about every 15 seconds and the dashboard marks it stale after 45 seconds. With multiple workers sharing the same Redis prefix, the page displays the latest signal from one worker.
+
+The Redis check counts buffered aggregate fields and estimates Glance key memory with a bounded scan. It shows when the estimate covers only part of the keyspace. Temporary keys include live traffic, referrer limits and client-signal deduplication. Glance does not use a Laravel cache store. SQL sizes include Glance tables and indexes where the database driver reports those sizes. Unsupported measurements display a dash. These checks run when the health page is opened and add no queries to ordinary page views.
+
+After upgrading to 0.2, run migrations and restart the worker. **Last successful prune** records when `glance:prune` completes and how many rows it removed. A dry run does not update this record. Schedule pruning separately from the worker.
+
 ### Include or exclude routes and groups
 
 Put any of these lists in the host application's `config/glance.php`:
@@ -178,6 +186,8 @@ The route counter uses the named Laravel route. Its registered template appears 
 An eligible request can then add a separate count for a concrete path such as `/view/retro_123`. Every parameter present in the path has to be allowed and contain a short identifier made up of letters, digits, dots, underscores, tildes or hyphens. The first character must be a letter or digit. The path is capped at 400 bytes. Use this for public document IDs or slugs. Glance omits query strings from the target report.
 
 **All routes** shows up to 25 concrete paths under each registered route template, ranked by views in the selected period. Each path's views are included in its template's total. Search by concrete path or route name to find other paths. Concrete path counts start after the parameter is enabled and the migration is applied. Earlier totals contain only the route name and have no concrete path breakdown. Apply the migration and restart the worker before collecting concrete paths.
+
+The route tree shows average server response time and HTML response size for each template and captured concrete path. The averages use measurements collected in the selected period. A response without a measurable body contributes only to the response-time average. The size is the server-side HTML body before transfer compression. Set `GLANCE_PERFORMANCE_ENABLED=false` to stop collecting these historical averages. Live metrics use their own switch. Stop old workers and finish migrating before enabling collection with 0.2.
 
 ### Query parameters
 

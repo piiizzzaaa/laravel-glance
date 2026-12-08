@@ -11,6 +11,7 @@ final class Retention
     private const DAILY_TABLES = [
         'glance_page_views',
         'glance_page_view_hours',
+        'glance_page_view_performance',
         'glance_page_view_dimensions',
         'glance_page_view_route_dimensions',
         'glance_page_view_targets',

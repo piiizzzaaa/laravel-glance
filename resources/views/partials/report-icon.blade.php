@@ -13,6 +13,7 @@
         'locale' => 'M3 5h18v14H3z M7 9h10M7 13h6m-6 3h3',
         'theme' => 'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z',
         'events' => 'M13 2 4 14h7l-1 8 10-12h-7z',
+        'health' => 'M3 5h18v14H3z M6 12h3l2-4 3 8 2-4h2',
     ];
 @endphp
 <svg class="report-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

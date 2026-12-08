@@ -23,6 +23,7 @@ final class PageViewsTest extends TestCase
     {
         $app['config']->set('glance.page_view_dimensions', []);
         $app['config']->set('glance.hourly_enabled', false);
+        $app['config']->set('glance.performance_enabled', false);
     }
 
     public function test_only_successful_html_gets_are_counted_by_route_name(): void

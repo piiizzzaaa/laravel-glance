@@ -32,10 +32,17 @@
             <div class="route-tree-panel">
                 <div class="route-tree-header" aria-hidden="true">
                     <span>{{ $locale->text('route_path') }}</span>
-                    <span>{{ $locale->text('page_views') }}</span>
+                    <span class="route-tree-stats">
+                        <span class="route-tree-count">{{ $locale->text('page_views') }}</span>
+                        <span class="route-tree-performance">
+                            <span>{{ $locale->text('route_avg_time') }}</span>
+                            <span>{{ $locale->text('route_avg_size') }}</span>
+                        </span>
+                    </span>
                 </div>
                 @include('glance::partials.route-tree', ['node' => $tree, 'depth' => 0])
             </div>
+            <p class="report-context route-tree-performance-note">{{ $locale->text('route_performance_scope') }}</p>
         @endif
     </section>
     @if ($queryValues !== [])

@@ -88,6 +88,14 @@ final class RouteDirectoryTest extends TestCase
             'target:["2026-12-06","viewer","/view/retro_42323"]' => 100,
             '2026-12-07|album' => 1251,
             'target:["2026-12-07","album","/album/rare"]' => 1,
+            'performance:["2026-12-07","viewer",""]:response_us' => 30000,
+            'performance:["2026-12-07","viewer",""]:timed' => 2,
+            'performance:["2026-12-07","viewer",""]:html_bytes' => 24576,
+            'performance:["2026-12-07","viewer",""]:sized' => 1,
+            'performance:["2026-12-07","viewer","/view/retro_42323"]:response_us' => 20000,
+            'performance:["2026-12-07","viewer","/view/retro_42323"]:timed' => 1,
+            'performance:["2026-12-06","viewer","/view/retro_42323"]:response_us' => 120000,
+            'performance:["2026-12-06","viewer","/view/retro_42323"]:timed' => 1,
         ];
         for ($path = 1; $path <= 25; $path++) {
             $counts['target:["2026-12-07","album","/album/'.$path.'"]'] = 50;
@@ -101,6 +109,10 @@ final class RouteDirectoryTest extends TestCase
         $data = $view->getData();
         $this->assertSame(45, $data['entries'][1]['views']);
         $this->assertSame([20, 12], array_column($data['treeTargets']['viewer']['paths'], 'views'));
+        $this->assertEquals(['response_ms' => 15.0, 'html_bytes' => 24576.0], $data['performance']['viewer']['']);
+        $this->assertEquals(['response_ms' => 20.0, 'html_bytes' => null], $data['performance']['viewer']['/view/retro_42323']);
+        $this->assertArrayNotHasKey('/view/retro_52322', $data['performance']['viewer']);
+        $this->assertStringContainsString('24.0 KiB', $view->render());
         $this->assertCount(25, $data['treeTargets']['album']['paths']);
         $this->assertTrue($data['treeTargets']['album']['hasMore']);
         $this->assertMatchesRegularExpression('~<summary[^>]*>\s*<span[^>]*>\s*<code>/view/\{retro_id\}</code>.*?</summary>\s*<ul[^>]*>.*?/view/retro_42323.*?/view/retro_52322~s', $view->render());

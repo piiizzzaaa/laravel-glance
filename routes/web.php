@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Piiizzzaaa\Glance\Http\ComingSoonController;
+use Piiizzzaaa\Glance\Http\HealthController;
 use Piiizzzaaa\Glance\Http\PageViewsController;
 use Piiizzzaaa\Glance\Http\PreviewController;
 use Piiizzzaaa\Glance\Http\RoutesController;
@@ -12,6 +13,7 @@ Route::prefix(config('glance.path', 'glance'))
     ->group(function (): void {
         Route::get('/', PreviewController::class)->name('glance.preview');
         Route::get('/routes', RoutesController::class)->name('glance.routes');
+        Route::get('/health', HealthController::class)->name('glance.health');
         Route::get('/page-views', PageViewsController::class)->name('glance.page-views');
         Route::get('/traffic/source', TrafficController::class)->defaults('dimension', 'source')->name('glance.traffic.source');
         Route::get('/traffic/referrer', TrafficController::class)->defaults('dimension', 'referrer')->name('glance.traffic.referrer');

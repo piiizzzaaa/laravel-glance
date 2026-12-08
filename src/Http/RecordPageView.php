@@ -32,7 +32,8 @@ final class RecordPageView
 
     public function handle(Request $request, Closure $next, string $mode = PageViewPolicy::EXPLICIT): Response
     {
-        $startedAt = CounterBuffer::liveEnabled() ? hrtime(true) : null;
+        $persistPerformance = config('glance.enabled', false) && config('glance.performance_enabled', true);
+        $startedAt = $persistPerformance || CounterBuffer::liveEnabled() ? hrtime(true) : null;
         $response = $next($request);
         $responseMicros = $startedAt === null ? null : intdiv(hrtime(true) - $startedAt, 1000);
         $route = $request->route();
@@ -60,6 +61,7 @@ final class RecordPageView
                     $responseMicros,
                     is_string($content) ? strlen($content) : null,
                     config('glance.hourly_enabled', true) ? $now->hour : null,
+                    $persistPerformance,
                 );
 
                 if ($this->dimensions->hasClientDimensions() && Routes::has('glance.signals')) {

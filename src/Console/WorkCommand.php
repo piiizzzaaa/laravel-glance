@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Redis;
 use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
+use Piiizzzaaa\Glance\Counters\WorkerTelemetry;
 use Throwable;
 
 final class WorkCommand extends Command
@@ -14,11 +15,12 @@ final class WorkCommand extends Command
 
     protected $description = 'Persist buffered Glance counts';
 
-    public function handle(CounterBuffer $buffer, CounterStore $store): int
+    public function handle(CounterBuffer $buffer, CounterStore $store, WorkerTelemetry $telemetry): int
     {
         $watch = $this->option('watch');
 
         do {
+            $healthy = true;
             foreach ([CounterBuffer::PAGE_VIEWS, CounterBuffer::EVENTS] as $scope) {
                 try {
                     $batch = $buffer->claim($scope);
@@ -29,14 +31,18 @@ final class WorkCommand extends Command
                     }
                 } catch (Throwable $exception) {
                     if (! $watch) {
+                        $telemetry->publish(false, false);
                         throw $exception;
                     }
 
+                    $healthy = false;
                     Redis::purge(config('glance.redis_connection', 'default'));
                     report($exception);
                     $this->warn("Glance could not persist {$scope}. Retrying in five seconds.");
                 }
             }
+
+            $telemetry->publish($watch, $healthy);
 
             if ($watch) {
                 sleep(5);
