@@ -25,7 +25,7 @@ Add the Glance GitHub repository to the host application's Composer configuratio
 
 ```sh
 composer config repositories.glance vcs https://github.com/piiizzzaaa/laravel-glance.git
-composer require piiizzzaaa/laravel-glance:0.2.0
+composer require piiizzzaaa/laravel-glance:0.3.0
 php artisan glance:install
 ```
 
@@ -35,15 +35,7 @@ Configure the host application's Redis connection and `viewGlance` gate before e
 
 ## Custom events
 
-Set `GLANCE_ENABLED=true` in the application's environment to enable custom events. Rebuild the application's configuration cache after changing the value if configuration is cached.
-
-```php
-use Piiizzzaaa\Glance\Facades\Glance;
-
-Glance::record('download', ['format' => 'pdf']);
-```
-
-The call dispatches an `AnalyticsEvent` through Laravel's event dispatcher when enabled. To count an event and show it on the dashboard, give it a label under `events` in the host application's `config/glance.php`:
+The host application's developer defines which actions count as events and where to emit them. Set `GLANCE_ENABLED=true` and add a stable event name with a display label under `events` in the host application's `config/glance.php`.
 
 ```php
 'events' => [
@@ -51,7 +43,48 @@ The call dispatches an `AnalyticsEvent` through Laravel's event dispatcher when 
 ],
 ```
 
-Run the package migrations and `glance:work` to persist daily totals. Glance aggregates the configured event names. Event properties remain available to Laravel listeners.
+In the host application's Laravel code, call `Glance::record()` at the point that matches the action you want to count. For a browser action, send the signal to an application endpoint and validate its input before calling Glance.
+
+```php
+use Piiizzzaaa\Glance\Facades\Glance;
+
+Glance::record('pdf.download_started', [
+    'file_size_bytes' => $fileSizeBytes,
+    'generation_ms' => $generationMs,
+]);
+```
+
+The call dispatches an `AnalyticsEvent` through Laravel's event dispatcher when enabled. Glance counts the names registered in `events`. Run the package migrations and `glance:work` to persist daily totals. Dashboard users can see those totals in **Events** and change the reporting period. Changes to event definitions and emission points happen in the host application.
+
+### Event types and groups
+
+The **Events** report shows the trend, totals by event and by group, and a detail view for each event. Filters by event group and type work alongside the date filter. Click an event name to see its trend and configured measurements.
+
+Glance supplies the types `download`, `search`, `share`, `interaction`, `conversion` and `error`. Glance infers them from matching name prefixes such as `search.*` and `pdf.download_*`. Set an event's `type` explicitly to choose a different type. Register your own types or change built-in labels under `event_types`.
+
+Define reporting groups under `event_groups`. A group accepts a label or a definition with a label and exact names or wildcard patterns in `events`. A group assigned explicitly on an event takes precedence. Otherwise, Glance uses the first matching group. The original `name => label` format remains supported.
+
+```php
+'event_types' => [
+    'citation' => 'Citation',
+],
+'event_groups' => [
+    'exports' => ['label' => 'Exports', 'events' => ['pdf.*']],
+    'research' => 'Research',
+],
+'events' => [
+    'pdf.download_started' => 'PDF downloads started',
+    'citation.copied' => [
+        'label' => 'Citation copied',
+        'type' => 'citation',
+        'group' => 'research',
+    ],
+],
+```
+
+In this example, the PDF event uses the built-in `download` type and the `exports` group. Event types and groups are assigned at report time, so changes classify existing counts too. Event groups are independent of Laravel route groups.
+
+### Numeric measurements
 
 To aggregate selected numeric properties, define them under `event_measurements` for the same event:
 
@@ -64,11 +97,17 @@ To aggregate selected numeric properties, define them under `event_measurements`
             'divisor' => 1000,
             'max' => 86400000,
         ],
+        'file_size_bytes' => [
+            'label' => 'PDF file size',
+            'unit' => 'MiB',
+            'divisor' => 1048576,
+            'max' => 2147483648,
+        ],
     ],
 ],
 ```
 
-Send a non-negative integer in the named event property. `max` caps accepted values in their original unit. `divisor` converts them to the display unit. Glance stores daily bucket counts and shows estimated upper bounds for the median and p95. Run the new migration and restart the worker before sending measured events.
+Send a non-negative integer in the named event property. `max` caps accepted values in their original unit. `divisor` converts them to the display unit. Glance stores daily bucket counts and shows estimated upper bounds for the median and p95. Other event properties remain available to the host's Laravel listeners. Avoid passing personal data or secrets. Apply migrations and refresh the host application's cached configuration before starting the worker with changes.
 
 ## Page views
 
@@ -77,6 +116,8 @@ Run `php artisan migrate` to create the Glance aggregate tables. Configure a Red
 For a local Redis instance, follow the [Redis installation guide](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/).
 
 Glance automatically considers named GET routes in Laravel's `web` group once recording is enabled. It counts successful HTML responses and skips requests marked for prefetching or prerendering. Common internal route names and paths, routes using the standard authentication or authorization middleware, and routes outside the web group are excluded from automatic capture.
+
+The host application's Laravel routes supply the route names and URI templates. Developers select routes and define reporting groups in `config/glance.php` or opt in with middleware. Dashboard users can filter the collected statistics by date and route group.
 
 Run `php artisan glance:routes` to see eligibility, reporting groups, and the reason a route is skipped.
 
@@ -171,7 +212,13 @@ Source channels are campaign, direct or no referrer, internal, search, social an
 
 **Traffic source** and **Referring domains** have dedicated reports with a period trend, ranked shares and the most viewed routes. Select a channel or domain in the ranking to filter the trend and route ranking. Each share uses all views with that dimension recorded in the selected period and group. The referring-domain count excludes the **Other domains** bucket. The traffic trend uses daily counts and groups them into weeks, months or years for longer periods. Route rankings use observations collected after per-route traffic recording began.
 
-Other enabled traffic dimensions and configured custom events open a **Coming soon** page from the menu. Their summaries are available in **Overview**.
+Open **Browser**, **Operating system**, **Device type** or **Browser language** under **Traffic**. Select one or more categories to filter the pie chart, view count, trend and top pages while keeping the date range and route group. The pie shows each selected category's share of the displayed views. Use the reset link above the legend to show the full breakdown again. These reports use the existing daily aggregates and are available when the respective dimension (`browser`, `os`, `device` or `language`) is enabled in `page_view_dimensions`.
+
+**Browser language** uses the primary language of the browser's highest-priority entry in `Accept-Language`. Regional variants such as `de-DE` and `de-AT` are grouped under `de`. The dashboard displays localized language names when PHP's Intl extension recognizes the code.
+
+The browser, operating system and device legends include [Tabler Icons](https://github.com/tabler/tabler-icons) under the [MIT license](LICENSE.tabler-icons). Glance classifies browsers, operating systems and devices from request headers. Unidentified values are grouped under **Unknown**. Recognized bots have their own category in the browser and device reports. Rendering engines such as Blink, Gecko and WebKit would require their own dimension because the same browser family can use different engines across platforms.
+
+Other enabled traffic dimensions open a **Coming soon** page from the menu. Their summaries are available in **Overview**.
 
 ### Concrete target paths
 

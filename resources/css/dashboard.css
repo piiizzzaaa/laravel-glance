@@ -378,6 +378,41 @@ dt { min-width: 0; overflow-wrap: anywhere; }
 .traffic-ranking [aria-current] { font-weight: 700; }
 .traffic-ranking-value { white-space: nowrap; text-align: end; }
 .traffic-ranking-value small { display: inline-block; margin-inline-start: .4rem; color: var(--muted); }
+.traffic-breakdown {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem 2rem;
+    margin-top: .9rem;
+}
+.traffic-pie {
+    flex: 0 1 13rem;
+    max-width: 100%;
+    aspect-ratio: 1;
+    margin-inline: auto;
+    border-radius: 50%;
+    background: var(--traffic-pie);
+}
+.traffic-breakdown form { flex: 1 1 17rem; min-width: 0; }
+.traffic-category {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    width: 100%;
+    padding: .38rem .55rem;
+    border: 1px solid var(--border);
+    border-radius: .4rem;
+    background: var(--surface);
+    color: var(--ink);
+    text-align: start;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.traffic-category:hover, .traffic-category[aria-pressed="true"] { background: var(--selected); }
+.traffic-category[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
+.traffic-category-key { flex: none; width: .75rem; height: .75rem; border-radius: .15rem; background: var(--traffic-category-color); }
+.traffic-category-icon { flex: none; width: 1.15rem; height: 1.15rem; color: var(--muted); }
+.traffic-category-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .traffic-selection { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; overflow-wrap: anywhere; }
 .traffic-selection span { color: var(--muted); }
 table { width: 100%; border-collapse: collapse; }
@@ -433,6 +468,9 @@ table { width: 100%; border-collapse: collapse; }
 @keyframes filter-spin { to { transform: rotate(1turn); } }
 .filter-range-error { margin: 0; color: light-dark(#a2382a, #ffad9d); font-size: .73rem; }
 .report-scope, .filter-error { margin: .5rem 0 0; font-size: .81rem; color: var(--muted); }
+.event-filters { margin-bottom: .65rem; }
+.event-table { overflow-wrap: anywhere; }
+.event-table [aria-current] { color: var(--ink); font-weight: 750; }
 .filter-error { padding: .7rem; border: 1px solid var(--border); background: var(--surface); border-radius: .45rem; }
 .route-tree-panel {
     --tree-indent: clamp(.55rem, 2vw, 1.15rem);

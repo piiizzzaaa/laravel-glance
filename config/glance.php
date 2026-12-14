@@ -31,5 +31,7 @@ return [
         'filament' => true,
     ],
     'events' => [],
+    'event_types' => [],
+    'event_groups' => [],
     'event_measurements' => [],
 ];

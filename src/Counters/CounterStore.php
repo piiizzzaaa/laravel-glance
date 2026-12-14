@@ -4,6 +4,7 @@ namespace Piiizzzaaa\Glance\Counters;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -158,6 +159,17 @@ final class CounterStore
     public function latestProcessedAt(bool $includeEvents = false): ?CarbonImmutable
     {
         $tables = $includeEvents ? ['glance_page_view_batches', 'glance_event_batches'] : ['glance_page_view_batches'];
+
+        return $this->latestBatchFor($tables);
+    }
+
+    public function latestEventBatchAt(): ?CarbonImmutable
+    {
+        return $this->latestBatchFor(['glance_event_batches']);
+    }
+
+    private function latestBatchFor(array $tables): ?CarbonImmutable
+    {
         $latest = null;
 
         foreach ($tables as $table) {
@@ -204,18 +216,35 @@ final class CounterStore
      */
     public function eventsBetween(CarbonImmutable $from, CarbonImmutable $through, array $names): ?array
     {
-        if (! Schema::hasTable('glance_events')) {
-            return null;
-        }
-
-        $counts = DB::table('glance_events')
-            ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
-            ->whereIn('name', $names)
-            ->selectRaw('name, SUM(occurrences) AS total')
+        $counts = $this->eventQuery($from, $through, $names)
+            ?->selectRaw('name, SUM(occurrences) AS total')
             ->groupBy('name')
             ->pluck('total', 'name')
             ->all();
 
-        return array_replace(array_fill_keys($names, 0), array_map('intval', $counts));
+        return $counts === null ? null : array_replace(array_fill_keys($names, 0), array_map('intval', $counts));
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @return array<string, int>
+     */
+    public function eventDaysBetween(CarbonImmutable $from, CarbonImmutable $through, array $names): array
+    {
+        $counts = $this->eventQuery($from, $through, $names)
+            ?->selectRaw('day, SUM(occurrences) AS total')
+            ->groupBy('day')
+            ->orderBy('day')
+            ->pluck('total', 'day')
+            ->all();
+
+        return array_map('intval', $counts ?? []);
+    }
+
+    private function eventQuery(CarbonImmutable $from, CarbonImmutable $through, array $names): ?Builder
+    {
+        return Schema::hasTable('glance_events') ? DB::table('glance_events')
+            ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
+            ->whereIn('name', $names) : null;
     }
 }

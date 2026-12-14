@@ -40,9 +40,10 @@ final class DimensionTotals
 
     /**
      * @param  list<string>|null  $routes
+     * @param  string|list<string>|null  $value
      * @return array{total: int, distinct: int, ranked: array<string, int>, days: array<string, int>, topRoutes: array<string, int>|null}|null
      */
-    public function trafficReport(CarbonImmutable $from, CarbonImmutable $through, string $dimension, ?array $routes, ?string $value): ?array
+    public function trafficReport(CarbonImmutable $from, CarbonImmutable $through, string $dimension, ?array $routes, string|array|null $value): ?array
     {
         $observations = $this->observations($from, $through, [$dimension], $routes);
         if ($observations === null) {
@@ -54,12 +55,14 @@ final class DimensionTotals
             'SUM(total) AS views, COUNT(CASE WHEN value <> ? THEN 1 END) AS named_values',
             ['other'],
         )->first();
-        $ranked = (clone $totals)->orderByDesc('total')->orderBy('value')->limit(25)->pluck('total', 'value');
-        $days = $observations->when($value !== null, fn (Builder $query) => $query->where('value', $value))
+        $ranked = (clone $totals)->orderByDesc('total')->orderBy('value')
+            ->when($dimension !== 'language', fn (Builder $query) => $query->limit(25))
+            ->pluck('total', 'value');
+        $days = $observations->when($value !== null, fn (Builder $query) => $query->whereIn('value', (array) $value))
             ->selectRaw('day, SUM(views) AS total')->groupBy('day')->orderBy('day')->pluck('total', 'day');
 
         $routeObservations = $this->observations($from, $through, [$dimension], $routes, byRoute: true);
-        $topRoutes = $routeObservations?->when($value !== null, fn (Builder $query) => $query->where('value', $value))
+        $topRoutes = $routeObservations?->when($value !== null, fn (Builder $query) => $query->whereIn('value', (array) $value))
             ->selectRaw('route, SUM(views) AS total')->groupBy('route')
             ->orderByDesc('total')->orderBy('route')->limit(8)->pluck('total', 'route');
 

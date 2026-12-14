@@ -66,10 +66,17 @@ final class DashboardLocale
     /**
      * @param  array<string, string>  $customLabels
      */
-    public function dimensionValue(string $value, array $customLabels): string
+    public function dimensionValue(string $value, array $customLabels, ?string $dimension = null): string
     {
         if (array_key_exists($value, $customLabels)) {
             return $this->label($customLabels[$value]);
+        }
+
+        if ($dimension === 'language' && preg_match('/^[a-z]{2,3}$/D', $value) && extension_loaded('intl')) {
+            $name = \Locale::getDisplayLanguage($value, $this->code());
+            if ($name !== false && $name !== '' && $name !== $value) {
+                return $name.' ('.$value.')';
+            }
         }
 
         return match ($value) {

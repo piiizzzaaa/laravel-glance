@@ -17,12 +17,10 @@ final class ComingSoonController
         RouteGroups $routeGroups,
         PageViewDimensions $dimensions,
         CounterStore $counters,
-        ?string $report = null,
+        string $report,
     ): View {
         $labels = $dimensions->dashboardLabels();
-        $label = $report === null
-            ? (config('glance.events', []) === [] ? null : 'glance::dashboard.events')
-            : ($labels[$report] ?? null);
+        $label = $labels[$report] ?? null;
         abort_unless(config('glance.preview_enabled') && $label !== null, 404);
         $locale->useRequest($request);
         $groups = $routeGroups->patterns();

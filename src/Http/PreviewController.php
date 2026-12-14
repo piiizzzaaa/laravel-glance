@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
+use Piiizzzaaa\Glance\Events\EventCatalog;
 use Piiizzzaaa\Glance\Events\EventMeasurements;
 use Piiizzzaaa\Glance\PageViews\DimensionTotals;
 use Piiizzzaaa\Glance\PageViews\PageViewDimensions;
@@ -23,6 +24,7 @@ final class PreviewController
         PageViewStore $pageViews,
         CounterStore $counters,
         EventMeasurements $measurements,
+        EventCatalog $events,
         RouteGroups $routeGroups,
         DashboardLocale $locale,
         Router $router,
@@ -33,7 +35,7 @@ final class PreviewController
         $locale->useRequest($request);
 
         $groups = $routeGroups->patterns();
-        $eventLabels = config('glance.events', []);
+        $eventLabels = array_map(static fn (array $event): string => $event['label'], $events->definitions());
         $measurementDefinitions = array_intersect_key(config('glance.event_measurements', []), $eventLabels);
         $filters = DashboardFilters::fromRequest($request, $groups);
         $selectedGroup = $filters->group;

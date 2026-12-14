@@ -3,6 +3,7 @@
     $onLive = $currentPage === 'live';
     $onHealth = $currentPage === 'health';
     $onTraffic = $currentPage === 'traffic';
+    $onEvents = $currentPage === 'events';
     $onPending = $currentPage === 'coming-soon';
     [$pageLabel, $pageRoute] = match ($currentPage) {
         'routes' => ['all_routes', 'glance.routes'],
@@ -10,14 +11,18 @@
         'health' => ['health', 'glance.health'],
         'page-views' => ['page_views', 'glance.page-views'],
         'traffic' => ['traffic_'.$dimension, 'glance.traffic.'.$dimension],
-        'coming-soon' => [$pendingLabel, $pendingReport === null ? 'glance.events' : 'glance.traffic.pending'],
+        'events' => ['events', 'glance.events'],
+        'coming-soon' => [$pendingLabel, 'glance.traffic.pending'],
         default => ['overview', 'glance.preview'],
     };
     $pageName = $onPending ? $locale->label($pageLabel) : $locale->text($pageLabel);
-    $pageParameters = $onPending && $pendingReport !== null ? ['report' => $pendingReport] : [];
+    $pageParameters = $onPending ? ['report' => $pendingReport] : [];
     $pageContext = $onRoutes && $search !== '' ? ['q' => $search] : [];
     if ($onTraffic && $selected !== null) {
         $pageContext['value'] = $selected;
+    }
+    if ($onEvents) {
+        $pageContext = $eventFilters;
     }
     $pageQuery = $pageParameters + $pageContext + $filters->query();
     $overviewUrl = route('glance.preview', $filters->query(), absolute: false);
@@ -31,7 +36,7 @@
     ];
     $trafficLinks = [];
     foreach ($dimensionLabels as $key => $label) {
-        $detailed = in_array($key, ['source', 'referrer'], true);
+        $detailed = in_array($key, ['source', 'referrer', ...\Piiizzzaaa\Glance\Http\TrafficController::PIE_DIMENSIONS], true);
         $trafficLinks[] = [
             'icon' => $key,
             'label' => $locale->label($label),
@@ -45,8 +50,8 @@
         $reportLinks[] = [
             'icon' => 'events',
             'label' => $locale->text('events'),
-            'url' => route('glance.events', $filters->query(), absolute: false),
-            'current' => $onPending && $pendingReport === null,
+            'url' => route('glance.events', array_diff_key($filters->query(), ['group' => true]), absolute: false),
+            'current' => $onEvents,
         ];
     }
     $reportLinks[] = [
@@ -143,6 +148,7 @@
                 </header>
                 <div class="sidebar-content">
                     <span class="sr-only" role="status" data-filter-status data-message="{{ $locale->text('filter_pending') }}"></span>
+                    @yield('primary-filters')
                     @unless ($onLive || $onHealth)
                         @include('glance::partials.dashboard-filters')
                     @endunless

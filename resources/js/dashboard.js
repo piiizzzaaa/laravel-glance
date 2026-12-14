@@ -51,7 +51,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function highlightMetric() {
-        const selected = links.find((link) => link.hash === location.hash && link.pathname === location.pathname);
+        const pageLinks = links.filter((link) => link.pathname === location.pathname);
+        const selected = pageLinks.find((link) => link.hash === location.hash) ?? pageLinks.find((link) => !link.hash);
         for (const link of links) {
             if (link === selected) link.setAttribute('aria-current', link.hash ? 'location' : 'page');
             else link.removeAttribute('aria-current');
@@ -176,7 +177,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (compact.matches && (document.body.hasAttribute('data-live-page')
-        || (location.hash && links.some((link) => link.hash === location.hash && link.pathname === location.pathname)))) {
+        || (location.hash && links.some((link) => link.pathname === location.pathname)))) {
         sidebar.open = false;
     }
     syncSidebar();

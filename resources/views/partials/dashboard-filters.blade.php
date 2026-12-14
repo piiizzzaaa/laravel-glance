@@ -1,5 +1,6 @@
 @php($filterContext = $pageParameters + $pageContext)
 <div class="filter-stack">
+    @unless ($onEvents)
     <section class="filter-section" id="group-filter" aria-labelledby="group-filter-heading">
         <h3 id="group-filter-heading">{{ $locale->text('route_group') }}</h3>
         <div class="filter-presets">
@@ -11,6 +12,7 @@
             @endforeach
         </div>
     </section>
+    @endunless
     <section class="filter-section" id="range-filter" aria-labelledby="range-heading">
         <h3 id="range-heading">{{ $locale->text('time_range') }}</h3>
         <div class="filter-presets">

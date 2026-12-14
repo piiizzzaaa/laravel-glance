@@ -15,6 +15,8 @@ use Piiizzzaaa\Glance\PageViews\RouteGroups;
 
 final class TrafficController
 {
+    public const PIE_DIMENSIONS = ['browser', 'os', 'device', 'language'];
+
     public function __invoke(
         Request $request,
         DashboardLocale $locale,
@@ -41,7 +43,16 @@ final class TrafficController
 
         $value = $request->query('value');
         $selected = is_string($value) && $value !== '' && strlen($value) <= 253 ? $value : null;
-        $report = $totals->trafficReport($filters->from, $filters->through, $dimension, $routes, $selected);
+        $showPie = in_array($dimension, self::PIE_DIMENSIONS, true);
+        $selectedValues = [];
+        if ($showPie && $selected !== null) {
+            $selectedValues = array_values(array_unique(array_filter(
+                explode(',', $selected),
+                static fn (string $value): bool => $value !== '',
+            )));
+            $selected = $selectedValues === [] ? null : implode(',', $selectedValues);
+        }
+        $report = $totals->trafficReport($filters->from, $filters->through, $dimension, $routes, $selectedValues ?: $selected);
         $unit = DashboardPeriodChart::unit($filters, hourly: false);
         $days = $report['days'] ?? [];
         $from = $filters->from;
@@ -65,6 +76,8 @@ final class TrafficController
             'dimension' => $dimension,
             'dimensionLabels' => $labels,
             'selected' => $selected,
+            'selectedValues' => $selectedValues,
+            'showPie' => $showPie,
             'groupLabels' => $routeGroups->labels($groups),
             'liveEnabled' => CounterBuffer::liveEnabled(),
             'dataUpdatedAt' => $counters->latestProcessedAt(),

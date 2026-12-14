@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Piiizzzaaa\Glance\Http\ComingSoonController;
+use Piiizzzaaa\Glance\Http\EventsController;
 use Piiizzzaaa\Glance\Http\HealthController;
 use Piiizzzaaa\Glance\Http\PageViewsController;
 use Piiizzzaaa\Glance\Http\PreviewController;
@@ -17,8 +18,12 @@ Route::prefix(config('glance.path', 'glance'))
         Route::get('/page-views', PageViewsController::class)->name('glance.page-views');
         Route::get('/traffic/source', TrafficController::class)->defaults('dimension', 'source')->name('glance.traffic.source');
         Route::get('/traffic/referrer', TrafficController::class)->defaults('dimension', 'referrer')->name('glance.traffic.referrer');
+        foreach (TrafficController::PIE_DIMENSIONS as $dimension) {
+            Route::get('/traffic/'.$dimension, TrafficController::class)
+                ->defaults('dimension', $dimension)->name('glance.traffic.'.$dimension);
+        }
         Route::get('/traffic/{report}', ComingSoonController::class)->name('glance.traffic.pending');
-        Route::get('/events', ComingSoonController::class)->name('glance.events');
+        Route::get('/events', EventsController::class)->name('glance.events');
         Route::get('/live', [PreviewController::class, 'livePage'])->name('glance.live.page');
         Route::get('/live/data', [PreviewController::class, 'live'])->name('glance.live');
         Route::get('/assets/live.js', [PreviewController::class, 'liveScript'])->name('glance.live.script');
