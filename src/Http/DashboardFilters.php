@@ -12,6 +12,7 @@ final class DashboardFilters
 
     /**
      * @param  array<string, string>  $periodQuery
+     * @param  array{CarbonImmutable, CarbonImmutable}|null  $customComparison
      */
     private function __construct(
         public readonly string $period,
@@ -19,6 +20,8 @@ final class DashboardFilters
         public readonly CarbonImmutable $through,
         public readonly ?string $group,
         public readonly bool $invalidRange,
+        public readonly bool $invalidComparison,
+        public readonly ?array $customComparison,
         private readonly array $periodQuery,
         private readonly CarbonImmutable $periodEnd,
         private readonly CarbonImmutable $today,
@@ -32,13 +35,21 @@ final class DashboardFilters
         $group = $request->query('group');
         $group = is_string($group) && isset($groups[$group]) ? $group : null;
         $invalid = false;
+        $compareFrom = $request->query('compare_from');
+        $compareTo = $request->query('compare_to');
+        $comparisonRequested = ! in_array($compareFrom, [null, ''], true) || ! in_array($compareTo, [null, ''], true);
+        $comparisonStart = self::parseDate($compareFrom, $today);
+        $comparisonEnd = self::parseDate($compareTo, $today);
+        $customComparison = $comparisonStart !== null && $comparisonEnd !== null && $comparisonStart <= $comparisonEnd
+            ? [$comparisonStart, $comparisonEnd] : null;
+        $invalidComparison = $comparisonRequested && $customComparison === null;
 
         if ($period === 'custom') {
             $from = self::parseDate($request->query('from'), $today);
             $through = self::parseDate($request->query('to'), $today);
 
             if ($from !== null && $through !== null && $from <= $through) {
-                return new self('custom', $from, $through, $group, false, [
+                return new self('custom', $from, $through, $group, false, $invalidComparison, $customComparison, [
                     'period' => 'custom', 'from' => $from->toDateString(), 'to' => $through->toDateString(),
                 ], $through, $today);
             }
@@ -55,7 +66,7 @@ final class DashboardFilters
             'year' => [$date->startOfYear(), $date->endOfYear()->startOfDay()],
         };
 
-        return new self($period, $from, $end->min($today), $group, $invalid, [
+        return new self($period, $from, $end->min($today), $group, $invalid, $invalidComparison, $customComparison, [
             'period' => $period, 'date' => $date->toDateString(),
         ], $end, $today);
     }
@@ -75,7 +86,53 @@ final class DashboardFilters
     /** @return array<string, string> */
     public function query(): array
     {
-        return $this->group === null ? $this->periodQuery : $this->periodQuery + ['group' => $this->group];
+        $query = $this->periodQuery + $this->comparisonQuery();
+
+        return $this->group === null ? $query : $query + ['group' => $this->group];
+    }
+
+    /** @return array<string, string> */
+    public function comparisonQuery(): array
+    {
+        return $this->customComparison === null ? [] : [
+            'compare_from' => $this->customComparison[0]->toDateString(),
+            'compare_to' => $this->customComparison[1]->toDateString(),
+        ];
+    }
+
+    /** @return array{CarbonImmutable, CarbonImmutable}|null */
+    public function comparison(): ?array
+    {
+        if ($this->customComparison !== null) {
+            return $this->customComparison;
+        }
+
+        $previousEnd = $this->from->subDay();
+        $previousStart = match ($this->period) {
+            'week' => $this->from->subWeek(),
+            'month' => $this->from->subMonthNoOverflow(),
+            'year' => $this->from->subYearNoOverflow(),
+            default => $previousEnd->subDays((int) $this->from->diffInDays($this->through)),
+        };
+        if ($this->through < $this->periodEnd) {
+            $previousEnd = match ($this->period) {
+                'week' => $this->through->subWeek(),
+                'month' => $this->through->subMonthNoOverflow(),
+                'year' => $this->through->subYearNoOverflow(),
+                default => $previousEnd,
+            };
+        }
+
+        return $previousStart->year < 1000 ? null : [$previousStart, $previousEnd];
+    }
+
+    /** @return array{CarbonImmutable, CarbonImmutable}|null */
+    public function coveredComparison(?CarbonImmutable $firstRecorded): ?array
+    {
+        $comparison = $this->comparison();
+
+        return $comparison !== null && $firstRecorded !== null
+            && $firstRecorded <= $comparison[0] && $firstRecorded <= $this->from ? $comparison : null;
     }
 
     /** @return array<string, string>|null */

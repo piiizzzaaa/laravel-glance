@@ -99,8 +99,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const url = new URL(first.form.action);
         const query = new URLSearchParams(new FormData(first.form));
-        for (const { fields } of others) {
-            for (const field of fields) query.set(field.name, field.value);
+        for (const { form, fields } of others) {
+            for (const field of [...fields, ...form.querySelectorAll('[data-filter-value]')]) {
+                query.set(field.name, field.value);
+            }
         }
         url.search = query.toString();
         rememberFilterPosition();

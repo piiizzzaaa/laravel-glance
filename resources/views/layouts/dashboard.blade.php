@@ -4,19 +4,18 @@
     $onHealth = $currentPage === 'health';
     $onTraffic = $currentPage === 'traffic';
     $onEvents = $currentPage === 'events';
-    $onPending = $currentPage === 'coming-soon';
+    $showComparison = in_array($currentPage, ['overview', 'page-views', 'events', 'traffic', 'routes'], true);
     [$pageLabel, $pageRoute] = match ($currentPage) {
         'routes' => ['all_routes', 'glance.routes'],
         'live' => ['menu_live', 'glance.live.page'],
         'health' => ['health', 'glance.health'],
         'page-views' => ['page_views', 'glance.page-views'],
-        'traffic' => ['traffic_'.$dimension, 'glance.traffic.'.$dimension],
+        'traffic' => [$dimensionLabels[$dimension], $reportRoute],
         'events' => ['events', 'glance.events'],
-        'coming-soon' => [$pendingLabel, 'glance.traffic.pending'],
         default => ['overview', 'glance.preview'],
     };
-    $pageName = $onPending ? $locale->label($pageLabel) : $locale->text($pageLabel);
-    $pageParameters = $onPending ? ['report' => $pendingReport] : [];
+    $pageName = $onTraffic ? $locale->label($pageLabel) : $locale->text($pageLabel);
+    $pageParameters = $onTraffic ? $reportParameters : [];
     $pageContext = $onRoutes && $search !== '' ? ['q' => $search] : [];
     if ($onTraffic && $selected !== null) {
         $pageContext['value'] = $selected;
@@ -27,6 +26,14 @@
     $pageQuery = $pageParameters + $pageContext + $filters->query();
     $overviewUrl = route('glance.preview', $filters->query(), absolute: false);
     $routesUrl = route('glance.routes', $filters->query(), absolute: false);
+    $logoStyles = [];
+    foreach (['light', 'dark'] as $theme) {
+        $logo = config('glance.logo.'.$theme);
+        if (is_string($logo) && trim($logo) !== '') {
+            $logoUrl = strtr(asset(trim($logo)), ['"' => '%22', '\\' => '%5C', "\n" => '%0A', "\r" => '%0D', "\f" => '%0C']);
+            $logoStyles[] = '--brand-custom-'.$theme.': url("'.$logoUrl.'")';
+        }
+    }
     $activeLanguage = $locale->language();
     $reportLinks = [
         ['icon' => 'overview', 'label' => $locale->text('overview'), 'url' => $overviewUrl, 'current' => $currentPage === 'overview'],
@@ -36,14 +43,14 @@
     ];
     $trafficLinks = [];
     foreach ($dimensionLabels as $key => $label) {
-        $detailed = in_array($key, ['source', 'referrer', ...\Piiizzzaaa\Glance\Http\TrafficController::PIE_DIMENSIONS], true);
+        $builtIn = in_array($key, \Piiizzzaaa\Glance\PageViews\PageViewDimensions::BUILT_IN, true);
         $trafficLinks[] = [
             'icon' => $key,
             'label' => $locale->label($label),
-            'url' => $detailed
+            'url' => $builtIn
                 ? route('glance.traffic.'.$key, $filters->query(), absolute: false)
-                : route('glance.traffic.pending', ['report' => $key] + $filters->query(), absolute: false),
-            'current' => ($onTraffic && $dimension === $key) || ($onPending && $pendingReport === $key),
+                : route('glance.traffic.dimension', ['dimension' => $key] + $filters->query(), absolute: false),
+            'current' => $onTraffic && $dimension === $key,
         ];
     }
     if (config('glance.events', []) !== []) {
@@ -73,10 +80,8 @@
 </head>
 <body @if ($onLive) data-live-page @endif>
     <header class="topbar">
-        <a class="brand" href="{{ $overviewUrl }}" aria-label="Laravel Glance">
-            <span class="brand-mark" aria-hidden="true"></span>
-            <span class="brand-name">Laravel Glance</span>
-        </a>
+        <a class="brand" href="{{ $overviewUrl }}" aria-label="Laravel Glance"
+            @if ($logoStyles !== []) style="{{ implode('; ', $logoStyles) }}" @endif></a>
         <div class="topbar-page">
             <h1>{{ $pageName }}</h1>
             <p class="topbar-period">
@@ -180,6 +185,9 @@
             <div class="stage-content">
                 @if (!$onLive && !$onHealth && $filters->invalidRange)
                     <p class="filter-error" role="status">{{ $locale->text('invalid_range') }}</p>
+                @endif
+                @if ($showComparison && $filters->invalidComparison)
+                    <p class="filter-range-error" role="status">{{ $locale->text('comparison_invalid') }}</p>
                 @endif
                 @yield('content')
             </div>

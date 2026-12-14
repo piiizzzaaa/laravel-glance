@@ -38,6 +38,11 @@ final class PageViewsController
 
         $routeNames = $filters->group === null ? null : array_keys($totals ?? []);
         $firstRecorded = $views->firstRecordedDay();
+        $comparison = $filters->coveredComparison($firstRecorded);
+        $previousTotals = $comparison === null ? null : $views->totalsByRoute(...$comparison);
+        if ($previousTotals !== null && $filters->group !== null) {
+            $previousTotals = array_filter($previousTotals, fn (string $route): bool => RouteGroups::matchGroup($route, $groups) === $filters->group, ARRAY_FILTER_USE_KEY);
+        }
         $firstDay = $filters->from;
         if ($firstDay->diffInDays($filters->through) > 366) {
             $firstDay = $firstDay->max($firstRecorded?->min($filters->through) ?? $filters->through);
@@ -60,6 +65,7 @@ final class PageViewsController
                 'label' => $route === null ? (string) $name : '/'.ltrim($route->uri(), '/'),
                 'detail' => (string) $name,
                 'value' => $count,
+                'previous' => $previousTotals === null ? null : ($previousTotals[$name] ?? 0),
                 'url' => route('glance.routes', $filters->query() + ['q' => $name], absolute: false),
             ];
         }
@@ -70,11 +76,19 @@ final class PageViewsController
             }
             arsort($groupTotals);
         }
+        $previousGroups = [];
+        if ($filters->group === null) {
+            foreach ($previousTotals ?? [] as $name => $count) {
+                $group = RouteGroups::matchGroup((string) $name, $groups) ?? '';
+                $previousGroups[$group] = ($previousGroups[$group] ?? 0) + $count;
+            }
+        }
         $groupBars = [];
         foreach ($groupTotals as $group => $count) {
             $groupBars[] = [
                 'label' => $group === '' ? $locale->text('ungrouped_routes') : $locale->label($groupLabels[$group]),
                 'value' => $count,
+                'previous' => $previousTotals === null ? null : ($previousGroups[$group] ?? 0),
                 'url' => $group === '' ? null : route('glance.page-views', ['group' => $group] + $filters->query(), absolute: false),
             ];
         }
@@ -87,6 +101,7 @@ final class PageViewsController
             'dimensionLabels' => $dimensions->dashboardLabels(),
             'dataUpdatedAt' => $counters->latestProcessedAt(),
             'total' => $totals === null ? null : array_sum($totals),
+            'previousTotal' => $previousTotals === null ? null : array_sum($previousTotals),
             'unit' => $unit,
             'series' => $series,
             'topRoutes' => $topRoutes,

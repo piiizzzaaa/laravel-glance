@@ -56,6 +56,12 @@ final class RoutesController
         }
 
         $visibleTargets = array_merge(...array_column($treeTargets, 'paths'));
+        $visibleRouteNames = array_column($entries, 'name');
+        $measurements = $performance->between($filters->from, $filters->through, $visibleRouteNames, $visibleTargets);
+        $comparison = $filters->comparison();
+        $previousPerformance = $measurements === [] || $comparison === null ? [] : $performance->between(
+            $comparison[0], $comparison[1], $visibleRouteNames, $visibleTargets,
+        );
         $targetTitles = $titles->forPaths(
             array_values(array_unique(array_column($visibleTargets, 'route'))),
             array_values(array_unique(array_column($visibleTargets, 'path'))),
@@ -75,11 +81,28 @@ final class RoutesController
             'targetRoutes' => array_fill_keys($targetRoutes, true),
             'targetLimit' => PageViewTargets::REPORT_LIMIT,
             'hasCounts' => $counts !== null,
-            'routeTitles' => $titles->forPaths(array_column($entries, 'name'), [''], $locale->code()),
+            'routeTitles' => $titles->forPaths($visibleRouteNames, [''], $locale->code()),
             'targetTitles' => $targetTitles,
-            'performance' => $performance->between($filters->from, $filters->through, array_column($entries, 'name'), $visibleTargets),
+            'performance' => $measurements,
+            'previousPerformance' => $previousPerformance,
+            'performanceComparison' => $comparison,
+            'hasComparablePerformance' => $this->hasComparablePerformance($measurements, $previousPerformance),
             'queryValues' => $queryParameters->between($filters->from, $filters->through, $search, array_column($inScope, 'name')),
             'groupLabels' => $routeGroups->labels($groups),
         ]);
+    }
+
+    private function hasComparablePerformance(array $current, array $previous): bool
+    {
+        foreach ($current as $route => $paths) {
+            foreach ($paths as $path => $metrics) {
+                if (isset($metrics['response_ms'], $previous[$route][$path]['response_ms'])
+                    || isset($metrics['html_bytes'], $previous[$route][$path]['html_bytes'])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

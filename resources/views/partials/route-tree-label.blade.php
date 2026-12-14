@@ -17,4 +17,8 @@
         <small>{{ $locale->text('no_recorded_targets') }}</small>
     @endif
 </span>
-@include('glance::partials.route-tree-stats', ['views' => $hasCounts ? $entry['views'] : null, 'metrics' => $performance[$entry['name']][''] ?? []])
+@include('glance::partials.route-tree-stats', [
+    'views' => $hasCounts ? $entry['views'] : null,
+    'metrics' => $performance[$entry['name']][''] ?? [],
+    'previousMetrics' => $previousPerformance[$entry['name']][''] ?? [],
+])

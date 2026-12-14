@@ -14,7 +14,11 @@
                                 <small>{{ $targetTitles[$entry['name']][$path['path']] }}</small>
                             @endif
                         </span>
-                        @include('glance::partials.route-tree-stats', ['views' => $path['views'], 'metrics' => $performance[$entry['name']][$path['path']] ?? []])
+                        @include('glance::partials.route-tree-stats', [
+                            'views' => $path['views'],
+                            'metrics' => $performance[$entry['name']][$path['path']] ?? [],
+                            'previousMetrics' => $previousPerformance[$entry['name']][$path['path']] ?? [],
+                        ])
                     </li>
                 @endforeach
                 @if ($branch['hasMore'])

@@ -39,6 +39,8 @@ final class EventsController
         $query = $eventFilters + $filters->query();
 
         $counts = $counters->eventsBetween($filters->from, $filters->through, array_keys($visible));
+        $comparison = $counts === null ? null : $filters->coveredComparison($counters->firstRecordedEventDay());
+        $previousCounts = $comparison === null ? null : $counters->eventsBetween($comparison[0], $comparison[1], array_keys($visible));
         $reported = $selected === null ? $visible : [$selected => $visible[$selected]];
         $days = $counts === null ? [] : $counters->eventDaysBetween($filters->from, $filters->through, array_keys($reported));
         $unit = DashboardPeriodChart::unit($filters, hourly: false);
@@ -51,13 +53,16 @@ final class EventsController
         arsort($ranked, SORT_NUMERIC);
         $rows = [];
         $groupTotals = [];
+        $previousGroups = [];
         foreach ($ranked as $name => $count) {
             $event = $visible[$name];
             $groupKey = $event['group'] ?? '';
             $groupTotals[$groupKey] = ($groupTotals[$groupKey] ?? 0) + $count;
+            $previousGroups[$groupKey] = ($previousGroups[$groupKey] ?? 0) + ($previousCounts[$name] ?? 0);
             $rows[] = $event + [
                 'name' => (string) $name,
                 'value' => $count,
+                'previous' => $previousCounts[$name] ?? null,
                 'url' => route('glance.events', ['event' => $name] + $query, absolute: false),
             ];
         }
@@ -67,6 +72,7 @@ final class EventsController
             $groupBars[] = [
                 'label' => $key === '' ? $locale->text('event_ungrouped') : $locale->label($groups[$key]),
                 'value' => $count,
+                'previous' => $previousCounts === null ? null : $previousGroups[$key],
                 'url' => $key === '' ? null : route('glance.events', ['event_group' => $key] + array_diff_key($query, ['event' => true]), absolute: false),
             ];
         }
@@ -93,6 +99,7 @@ final class EventsController
             'unit' => $unit,
             'series' => $days === [] ? [] : DashboardPeriodChart::bars($from, $filters->through, $unit, $days, $locale),
             'total' => $counts === null ? null : array_sum(array_intersect_key($counts, $reported)),
+            'previousTotal' => $previousCounts === null ? null : array_sum(array_intersect_key($previousCounts, $reported)),
             'eventMeasurements' => $measurementDefinitions === [] ? [] : $measurements->between($filters->from, $filters->through, $measurementDefinitions),
         ]);
     }

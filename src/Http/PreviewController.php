@@ -43,9 +43,10 @@ final class PreviewController
         $dimensionLabels = $dimensions->dashboardLabels();
         $dimensionNames = array_keys($dimensionLabels);
         $reportFrom = $filters->from;
+        $firstRecorded = $pageViews->firstRecordedDay();
 
         if ($reportFrom->diffInDays($filters->through) > 366) {
-            $firstDay = $pageViews->firstRecordedDay() ?? $filters->through;
+            $firstDay = $firstRecorded ?? $filters->through;
             $reportFrom = $reportFrom->max($firstDay->min($filters->through));
         }
 
@@ -82,13 +83,26 @@ final class PreviewController
                 ARRAY_FILTER_USE_KEY,
             );
         }
+        $comparison = $filters->coveredComparison($firstRecorded);
+        $previousRoutes = $comparison === null ? null : $pageViews->totalsByRoute(...$comparison);
+        $previousGroups = [];
+        foreach ($previousRoutes ?? [] as $name => $count) {
+            $group = RouteGroups::matchGroup((string) $name, $groups) ?? '';
+            $previousGroups[$group] = ($previousGroups[$group] ?? 0) + $count;
+        }
 
         $topRoutes = [];
 
         foreach (array_slice($routeTotals, 0, 5, true) as $name => $views) {
             $path = $router->getRoutes()->getByName((string) $name)?->uri();
-            $topRoutes[] = ['name' => $name, 'path' => $path === null ? null : '/'.ltrim($path, '/'), 'views' => $views];
+            $topRoutes[] = [
+                'name' => $name,
+                'path' => $path === null ? null : '/'.ltrim($path, '/'),
+                'views' => $views,
+                'previous' => $previousRoutes === null ? null : ($previousRoutes[$name] ?? 0),
+            ];
         }
+        $eventComparison = $eventLabels === [] ? null : $filters->coveredComparison($counters->firstRecordedEventDay());
 
         return view('glance::preview', [
             'recordingEnabled' => config('glance.enabled', false),
@@ -96,6 +110,9 @@ final class PreviewController
             'filters' => $filters,
             'dataUpdatedAt' => $counters->latestProcessedAt($eventLabels !== []),
             'pageViewsTotal' => $report === null ? null : array_sum($trend),
+            'previousPageViewsTotal' => $previousRoutes === null ? null : ($selectedGroup === null
+                ? array_sum($previousRoutes) : ($previousGroups[$selectedGroup] ?? 0)),
+            'previousGroups' => $previousRoutes === null ? null : $previousGroups,
             'groupReport' => $groupReport,
             'ungrouped' => $ungrouped,
             'groupLabels' => $routeGroups->labels($groups),
@@ -114,6 +131,7 @@ final class PreviewController
             ),
             'eventLabels' => $eventLabels,
             'eventCounts' => $eventLabels === [] ? null : $counters->eventsBetween($filters->from, $filters->through, array_keys($eventLabels)),
+            'previousEventCounts' => $eventComparison === null ? null : $counters->eventsBetween($eventComparison[0], $eventComparison[1], array_keys($eventLabels)),
             'eventMeasurements' => $measurementDefinitions === [] ? [] : $measurements->between($filters->from, $filters->through, $measurementDefinitions),
             'locale' => $locale,
         ]);
@@ -187,7 +205,8 @@ final class PreviewController
         [$path, $contentType] = match ($asset) {
             'dashboard.css' => ['resources/css/dashboard.css', 'text/css; charset=UTF-8'],
             'dashboard.js' => ['resources/js/dashboard.js', 'text/javascript; charset=UTF-8'],
-            'glance_light.png', 'glance_dark.png' => [$asset, 'image/png'],
+            'glance_light.png', 'glance_dark.png',
+            'glance_light_horizontal.png', 'glance_dark_horizontal.png' => [$asset, 'image/png'],
             default => abort(404),
         };
 

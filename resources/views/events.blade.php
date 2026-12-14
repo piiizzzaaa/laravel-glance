@@ -36,7 +36,11 @@
                 <a href="{{ route('glance.events', array_diff_key($eventFilters, ['event' => true]) + $filters->query()) }}">{{ $locale->text('event_all') }}</a>
             </p>
         @endif
-        <p class="metric">{{ $total === null ? '—' : $locale->number($total) }}</p>
+        <p class="metric">
+            {{ $total === null ? '—' : $locale->number($total) }}
+            @include('glance::partials.metric-trend', ['current' => $total, 'previous' => $previousTotal])
+        </p>
+        @include('glance::partials.custom-comparison-total', ['current' => $total, 'previous' => $previousTotal])
         @if ($series !== [])
             @include('glance::partials.column-chart', ['bars' => $series, 'precision' => 0])
         @else
@@ -73,7 +77,9 @@
                                 </th>
                                 <td>{{ $row['group'] === null ? '—' : $locale->label($groups[$row['group']]) }}</td>
                                 <td>{{ $row['type'] === null ? '—' : $locale->label($types[$row['type']]) }}</td>
-                                <td>{{ $locale->number($row['value']) }}</td>
+                                <td>{{ $locale->number($row['value']) }}
+                                    @include('glance::partials.metric-trend', ['current' => $row['value'], 'previous' => $row['previous']])
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>

@@ -1,8 +1,8 @@
 # Laravel Glance
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="glance_dark.png">
-  <img src="glance_light.png" alt="Laravel Glance logo" width="120">
+  <source media="(prefers-color-scheme: dark)" srcset="glance_dark_with_text_ice.png">
+  <img src="glance_light_with_text.png" alt="Glance" width="160">
 </picture>
 
 Glance is a lightweight, privacy-conscious web analytics package for Laravel. It records server-side page views on selected routes, shows a daily total, and exposes an API for custom events.
@@ -25,7 +25,7 @@ Add the Glance GitHub repository to the host application's Composer configuratio
 
 ```sh
 composer config repositories.glance vcs https://github.com/piiizzzaaa/laravel-glance.git
-composer require piiizzzaaa/laravel-glance:0.3.0
+composer require piiizzzaaa/laravel-glance:0.4.0
 php artisan glance:install
 ```
 
@@ -198,11 +198,26 @@ Each group lists exact route names or wildcard patterns. The first matching grou
 
 The sidebar selects a calendar day, week (Monday to Sunday), month, year or an inclusive custom range. Use the arrows to step between periods. Changes to custom dates and route search apply after a three-second pause. The overview chart, top pages, traffic breakdown, event measurements and route directory use the selected dates. Longer ranges use monthly or yearly chart buckets. Historical ranges are limited by the retained data.
 
+On **Overview**, **Page views**, **Events** and the traffic detail reports, arrows and signed percentages beside counts show how they changed relative to the comparison range. An increase from zero displays **New**. The percentages in traffic rankings still show each category's share of views in the primary range. The default comparison is the previous calendar day, week, month or year. An in-progress week, month or year uses the corresponding dates of the previous period up to the equivalent day. A custom range uses the preceding range of the same inclusive length. Comparisons use daily aggregates and retain the same route-group, event or traffic-category filters.
+
+Open **Comparison period** in the sidebar to select a second date range independently, including a different length. The main count stays tied to the primary range and shows the second range's total underneath when the comparison is custom. Glance omits trend arrows if either range starts before the first retained data for that report.
+
 The group filter applies to page views, routes and their traffic breakdowns. Built-in **API** matches route names `api` and `api.*`, as well as named routes under `/api`. It follows your existing collection rules. Custom events and their measurements use the selected dates across all routes. The overview ranks the five most visited routes. **All routes** includes eligible routes with zero views in a tree.
 
 **Page views** has a dedicated trend, a ranking of the eight most viewed routes, averages by hour and weekday when there is enough coverage, and a group comparison for **All routes**. The trend uses hours for a day, days for a week, calendar weeks for a month and months for a year. Custom ranges pick the granularity according to length. The time-of-day profile uses complete days in the app timezone and starts after the hourly migration. Historical daily totals cannot be split into hours. Set `GLANCE_HOURLY_ENABLED=false` to stop collecting hourly counts. During an upgrade, stop old workers and run migrations before restarting workers and enabling hourly collection.
 
 The top bar offers English, German, Spanish and French and a sun/moon appearance toggle. Language is saved in the current Glance session and leaves the host application's language unchanged. Appearance follows the system until the first toggle. An explicit choice is saved in the browser and selects the corresponding logo. The left sidebar opens by default and scrolls independently. The group and date filters sit above the grouped report navigation, followed by any route tools. On wider screens it occupies one quarter of the dashboard width. On smaller screens it opens over the reports.
+
+To brand the top bar, set the light and dark logos in the host application's `config/glance.php`. Use a path relative to the application's `public/` directory or an absolute image URL.
+
+```php
+'logo' => [
+    'light' => 'branding/glance-light.svg',
+    'dark' => 'branding/glance-dark.svg',
+],
+```
+
+If you use the package defaults, you can also set `GLANCE_LOGO_LIGHT` and `GLANCE_LOGO_DARK` in the host application's environment. Each theme uses the bundled logo if its entry is omitted, empty or `null`. Refresh Laravel's configuration cache after changing either setting.
 
 ### Traffic dimensions
 
@@ -212,13 +227,13 @@ Source channels are campaign, direct or no referrer, internal, search, social an
 
 **Traffic source** and **Referring domains** have dedicated reports with a period trend, ranked shares and the most viewed routes. Select a channel or domain in the ranking to filter the trend and route ranking. Each share uses all views with that dimension recorded in the selected period and group. The referring-domain count excludes the **Other domains** bucket. The traffic trend uses daily counts and groups them into weeks, months or years for longer periods. Route rankings use observations collected after per-route traffic recording began.
 
-Open **Browser**, **Operating system**, **Device type** or **Browser language** under **Traffic**. Select one or more categories to filter the pie chart, view count, trend and top pages while keeping the date range and route group. The pie shows each selected category's share of the displayed views. Use the reset link above the legend to show the full breakdown again. These reports use the existing daily aggregates and are available when the respective dimension (`browser`, `os`, `device` or `language`) is enabled in `page_view_dimensions`.
+Open **Browser**, **Operating system**, **Device type**, **Browser language** or **App language** under **Traffic**. Select one or more categories to filter the pie chart, view count, trend and top pages while keeping the date range and route group. The pie shows each selected category's share of the displayed views. Use the reset link above the legend to show the full breakdown again. These reports use the existing daily aggregates and are available when the respective dimension (`browser`, `os`, `device`, `language` or `locale`) is enabled in `page_view_dimensions`.
 
 **Browser language** uses the primary language of the browser's highest-priority entry in `Accept-Language`. Regional variants such as `de-DE` and `de-AT` are grouped under `de`. The dashboard displays localized language names when PHP's Intl extension recognizes the code.
 
 The browser, operating system and device legends include [Tabler Icons](https://github.com/tabler/tabler-icons) under the [MIT license](LICENSE.tabler-icons). Glance classifies browsers, operating systems and devices from request headers. Unidentified values are grouped under **Unknown**. Recognized bots have their own category in the browser and device reports. Rendering engines such as Blink, Gecko and WebKit would require their own dimension because the same browser family can use different engines across platforms.
 
-Other enabled traffic dimensions open a **Coming soon** page from the menu. Their summaries are available in **Overview**.
+**App language** uses the Laravel locale active when the page was served. Like **Browser language**, it groups regional variants under their primary language.
 
 ### Concrete target paths
 
@@ -234,7 +249,7 @@ An eligible request can then add a separate count for a concrete path such as `/
 
 **All routes** shows up to 25 concrete paths under each registered route template, ranked by views in the selected period. Each path's views are included in its template's total. Search by concrete path or route name to find other paths. Concrete path counts start after the parameter is enabled and the migration is applied. Earlier totals contain only the route name and have no concrete path breakdown. Apply the migration and restart the worker before collecting concrete paths.
 
-The route tree shows average server response time and HTML response size for each template and captured concrete path. The averages use measurements collected in the selected period. A response without a measurable body contributes only to the response-time average. The size is the server-side HTML body before transfer compression. Set `GLANCE_PERFORMANCE_ENABLED=false` to stop collecting these historical averages. Live metrics use their own switch. Stop old workers and finish migrating before enabling collection with 0.2.
+The route tree shows average server response time and HTML response size for each template and captured concrete path. Its trend arrows compare the averages for the same route or path with the previous period or the range selected under **Comparison period**. The report displays the comparison dates above the tree and indicates when the visible rows have no matching performance measurements. Shorter response times and smaller HTML responses are shown in green. Each change uses the available samples for that metric in both ranges. A response without a measurable body contributes only to the response-time average. The size is the server-side HTML body before transfer compression. Set `GLANCE_PERFORMANCE_ENABLED=false` to stop collecting these historical averages. Live metrics use their own switch. Stop old workers and finish migrating before enabling collection with 0.2.
 
 ### Query parameters
 
@@ -276,11 +291,13 @@ Define a finite list of accepted values under `custom_page_view_dimensions` in t
 ],
 ```
 
+Each configured dimension gets a report under **Traffic** with category filters, a trend, top pages and a period comparison. Glance uses the configured labels and the existing daily aggregates. Only views for which Glance received a value for that dimension contribute to its totals.
+
 For a server dimension, omit `client` and set the `glance.dimensions` request attribute from host middleware. For example, set it to `['edition' => 'public']` after defining the `edition` dimension and its accepted values.
 
 For browser dimensions, read the `glance-signals` description from the page's Navigation Timing `serverTiming` entries. Send a same-origin JSON POST with `{ token, values }` to the named route `glance.signals`, including the host's Laravel CSRF token. Use the actual theme selected by the host. Glance accepts one set of client dimensions per eligible server page view and expires the token after 15 minutes. Its traffic view displays only received samples. Laradigi includes an example that reads its current theme from Alpine.
 
-Run the new migration and restart the worker before enabling the expanded collection. Numeric metrics remain available through `event_measurements`.
+Apply the package migrations when first installing Glance. These reports require no additional migrations when upgrading an installation that already collects dimensions. Numeric metrics remain available through `event_measurements`.
 
 Glance adds reporting groups for Pulse and Filament when those packages register routes. It uses the route names, so custom paths and multiple Filament panels work. Add the middleware to internal routes only when you want to collect their usage. To opt in to Pulse, add `glance.pageview` to the host's `pulse.middleware` list. For a Filament panel, add it to the panel's authenticated middleware, preserving its authorization middleware. Set `package_groups.pulse` or `package_groups.filament` to `false` in the Glance config to hide that built-in group. Custom Glance route groups take precedence over package groups.
 

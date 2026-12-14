@@ -13,7 +13,11 @@
                         <small>{{ $bar['detail'] }}</small>
                     @endif
                 </div>
-                <span>{{ $locale->number($bar['value']) }}</span>
+                <span>{{ $locale->number($bar['value']) }}
+                    @if (isset($bar['previous']))
+                        @include('glance::partials.metric-trend', ['current' => $bar['value'], 'previous' => $bar['previous']])
+                    @endif
+                </span>
             </div>
             <div class="ranked-track" aria-hidden="true"><span style="width: {{ 100 * $bar['value'] / $max }}%"></span></div>
         </li>

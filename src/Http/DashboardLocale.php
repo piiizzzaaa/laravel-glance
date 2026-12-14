@@ -72,7 +72,7 @@ final class DashboardLocale
             return $this->label($customLabels[$value]);
         }
 
-        if ($dimension === 'language' && preg_match('/^[a-z]{2,3}$/D', $value) && extension_loaded('intl')) {
+        if (in_array($dimension, ['language', 'locale'], true) && preg_match('/^[a-z]{2,3}$/D', $value) && extension_loaded('intl')) {
             $name = \Locale::getDisplayLanguage($value, $this->code());
             if ($name !== false && $name !== '' && $name !== $value) {
                 return $name.' ('.$value.')';

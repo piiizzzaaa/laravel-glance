@@ -12,7 +12,11 @@
         @endif
         <section aria-labelledby="page-views">
             <h2 id="page-views">{{ $locale->text('page_views') }}</h2>
-            <p class="metric">{{ $pageViewsTotal === null ? $locale->text('awaiting_migration') : $locale->number($pageViewsTotal) }}</p>
+            <p class="metric">
+                {{ $pageViewsTotal === null ? $locale->text('awaiting_migration') : $locale->number($pageViewsTotal) }}
+                @include('glance::partials.metric-trend', ['current' => $pageViewsTotal, 'previous' => $previousPageViewsTotal])
+            </p>
+            @include('glance::partials.custom-comparison-total', ['current' => $pageViewsTotal, 'previous' => $previousPageViewsTotal])
             <p class="report-scope">{{ $locale->date($filters->from->toDateString(), 'L') }}@if ($filters->from != $filters->through) – {{ $locale->date($filters->through->toDateString(), 'L') }}@endif
                 @if ($filters->group !== null) · {{ $locale->label($groupLabels[$filters->group]) }} @endif</p>
         </section>
@@ -51,7 +55,9 @@
                                     <small>{{ $route['name'] }}</small>
                                 @endif
                             </dt>
-                            <dd>{{ $locale->number($route['views']) }}</dd>
+                            <dd>{{ $locale->number($route['views']) }}
+                                @include('glance::partials.metric-trend', ['current' => $route['views'], 'previous' => $route['previous']])
+                            </dd>
                         </div>
                     @endforeach
                 </dl>
@@ -65,13 +71,17 @@
                 @foreach ($groupReport as $group => $views)
                     <div>
                         <dt>{{ $locale->label($groupLabels[$group]) }}</dt>
-                        <dd>{{ $locale->number($views) }}</dd>
+                        <dd>{{ $locale->number($views) }}
+                            @include('glance::partials.metric-trend', ['current' => $views, 'previous' => $previousGroups === null ? null : ($previousGroups[$group] ?? 0)])
+                        </dd>
                     </div>
                 @endforeach
                 @if ($ungrouped > 0)
                     <div>
                         <dt>{{ $locale->text('ungrouped_routes') }}</dt>
-                        <dd>{{ $locale->number($ungrouped) }}</dd>
+                        <dd>{{ $locale->number($ungrouped) }}
+                            @include('glance::partials.metric-trend', ['current' => $ungrouped, 'previous' => $previousGroups === null ? null : ($previousGroups[''] ?? 0)])
+                        </dd>
                     </div>
                 @endif
             </dl>
@@ -126,7 +136,9 @@
                     @foreach ($eventLabels as $name => $label)
                         <div>
                             <dt>{{ $locale->label($label) }}</dt>
-                            <dd>{{ $locale->number($eventCounts[$name]) }}</dd>
+                            <dd>{{ $locale->number($eventCounts[$name]) }}
+                                @include('glance::partials.metric-trend', ['current' => $eventCounts[$name], 'previous' => $previousEventCounts[$name] ?? null])
+                            </dd>
                         </div>
                     @endforeach
                 </dl>

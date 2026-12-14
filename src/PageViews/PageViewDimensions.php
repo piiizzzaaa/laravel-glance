@@ -86,7 +86,11 @@ final class PageViewDimensions
      */
     public function definitions(): array
     {
-        return array_diff_key(config('glance.custom_page_view_dimensions', []), array_fill_keys(self::BUILT_IN, true));
+        return array_filter(
+            array_diff_key(config('glance.custom_page_view_dimensions', []), array_fill_keys(self::BUILT_IN, true)),
+            static fn ($key): bool => is_string($key) && preg_match('/^[a-z][a-z0-9_]{0,63}$/D', $key) === 1,
+            ARRAY_FILTER_USE_KEY,
+        );
     }
 
     public function hasClientDimensions(): bool
@@ -113,7 +117,6 @@ final class PageViewDimensions
 
             if (($definition['client'] ?? false) === $client
                 && is_string($value)
-                && preg_match('/^[a-z][a-z0-9_]{0,63}$/D', $key)
                 && $value !== ''
                 && strlen($value) <= 100
                 && array_key_exists($value, $definition['values'])) {

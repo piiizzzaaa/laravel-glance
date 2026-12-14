@@ -56,7 +56,7 @@ final class DimensionTotals
             ['other'],
         )->first();
         $ranked = (clone $totals)->orderByDesc('total')->orderBy('value')
-            ->when($dimension !== 'language', fn (Builder $query) => $query->limit(25))
+            ->when(in_array($dimension, ['source', 'referrer'], true), fn (Builder $query) => $query->limit(25))
             ->pluck('total', 'value');
         $days = $observations->when($value !== null, fn (Builder $query) => $query->whereIn('value', (array) $value))
             ->selectRaw('day, SUM(views) AS total')->groupBy('day')->orderBy('day')->pluck('total', 'day');
@@ -72,6 +72,55 @@ final class DimensionTotals
             'ranked' => $ranked->map(static fn ($count): int => (int) $count)->all(),
             'days' => $days->map(static fn ($count): int => (int) $count)->all(),
             'topRoutes' => $topRoutes?->map(static fn ($count): int => (int) $count)->all(),
+        ];
+    }
+
+    public function firstRecordedDay(string $dimension, bool $byRoute): ?CarbonImmutable
+    {
+        $table = $byRoute ? 'glance_page_view_route_dimensions' : 'glance_page_view_dimensions';
+        $day = Schema::hasTable($table) ? DB::table($table)->where('dimension', $dimension)->min('day') : null;
+
+        return $day === null ? null : CarbonImmutable::parse($day);
+    }
+
+    /**
+     * @param  list<string>|null  $routes
+     * @param  string|list<string>|null  $value
+     * @param  list<string>  $topRouteNames Routes displayed in the primary report.
+     * @return array{total: int, selected: int, distinct: int, values: array<string, int>, routes: array<string, int>|null}|null
+     */
+    public function trafficComparison(
+        CarbonImmutable $from,
+        CarbonImmutable $through,
+        string $dimension,
+        ?array $routes,
+        string|array|null $value,
+        array $topRouteNames,
+        bool $compareRoutes,
+    ): ?array {
+        $observations = $this->observations($from, $through, [$dimension], $routes);
+        if ($observations === null) {
+            return null;
+        }
+
+        $values = $observations->selectRaw('value, SUM(views) AS total')->groupBy('value')
+            ->pluck('total', 'value')->map(static fn ($count): int => (int) $count)->all();
+        $selected = $value === null ? $values : array_intersect_key($values, array_flip((array) $value));
+        $routeTotals = null;
+        if ($compareRoutes && $topRouteNames !== []) {
+            $routeTotals = $this->observations($from, $through, [$dimension], $routes, byRoute: true)
+                ?->whereIn('route', $topRouteNames)
+                ->when($value !== null, fn (Builder $query) => $query->whereIn('value', (array) $value))
+                ->selectRaw('route, SUM(views) AS total')->groupBy('route')
+                ->pluck('total', 'route')->map(static fn ($count): int => (int) $count)->all();
+        }
+
+        return [
+            'total' => array_sum($values),
+            'selected' => array_sum($selected),
+            'distinct' => count(array_diff_key($values, ['other' => true])),
+            'values' => $values,
+            'routes' => $routeTotals,
         ];
     }
 

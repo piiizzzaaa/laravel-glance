@@ -241,6 +241,13 @@ final class CounterStore
         return array_map('intval', $counts ?? []);
     }
 
+    public function firstRecordedEventDay(): ?CarbonImmutable
+    {
+        $day = Schema::hasTable('glance_events') ? DB::table('glance_events')->min('day') : null;
+
+        return $day === null ? null : CarbonImmutable::parse($day);
+    }
+
     private function eventQuery(CarbonImmutable $from, CarbonImmutable $through, array $names): ?Builder
     {
         return Schema::hasTable('glance_events') ? DB::table('glance_events')

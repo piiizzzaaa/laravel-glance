@@ -6,7 +6,11 @@
             <h2 id="page-views-period">{{ $locale->text('page_views_trend') }}</h2>
             <span class="report-context">{{ $locale->text('chart_unit_'.$unit) }}</span>
         </div>
-        <p class="metric">{{ $total === null ? '—' : $locale->number($total) }}</p>
+        <p class="metric">
+            {{ $total === null ? '—' : $locale->number($total) }}
+            @include('glance::partials.metric-trend', ['current' => $total, 'previous' => $previousTotal])
+        </p>
+        @include('glance::partials.custom-comparison-total', ['current' => $total, 'previous' => $previousTotal])
         @if ($filters->group !== null)
             <p class="report-context">{{ $locale->label($groupLabels[$filters->group]) }}</p>
         @endif

@@ -17,6 +17,10 @@ return [
     'custom_page_view_dimensions' => [],
     'referrer_hosts_per_day' => 100,
     'path' => env('GLANCE_PATH', 'glance'),
+    'logo' => [
+        'light' => env('GLANCE_LOGO_LIGHT'),
+        'dark' => env('GLANCE_LOGO_DARK'),
+    ],
     'preview_enabled' => env('GLANCE_PREVIEW_ENABLED', false),
     'live_enabled' => env('GLANCE_LIVE_ENABLED', true),
     'hourly_enabled' => env('GLANCE_HOURLY_ENABLED', true),

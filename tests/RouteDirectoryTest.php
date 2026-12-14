@@ -94,8 +94,18 @@ final class RouteDirectoryTest extends TestCase
             'performance:["2026-12-07","viewer",""]:sized' => 1,
             'performance:["2026-12-07","viewer","/view/retro_42323"]:response_us' => 20000,
             'performance:["2026-12-07","viewer","/view/retro_42323"]:timed' => 1,
+            'performance:["2026-12-06","viewer",""]:response_us' => 30000,
+            'performance:["2026-12-06","viewer",""]:timed' => 3,
+            'performance:["2026-12-06","viewer",""]:html_bytes' => 65536,
+            'performance:["2026-12-06","viewer",""]:sized' => 2,
             'performance:["2026-12-06","viewer","/view/retro_42323"]:response_us' => 120000,
             'performance:["2026-12-06","viewer","/view/retro_42323"]:timed' => 1,
+            'performance:["2026-12-06","viewer","/view/retro_42323"]:html_bytes' => 4096,
+            'performance:["2026-12-06","viewer","/view/retro_42323"]:sized' => 1,
+            'performance:["2026-12-05","viewer",""]:response_us' => 48000,
+            'performance:["2026-12-05","viewer",""]:timed' => 2,
+            'performance:["2026-12-05","viewer",""]:html_bytes' => 12288,
+            'performance:["2026-12-05","viewer",""]:sized' => 1,
         ];
         for ($path = 1; $path <= 25; $path++) {
             $counts['target:["2026-12-07","album","/album/'.$path.'"]'] = 50;
@@ -112,7 +122,18 @@ final class RouteDirectoryTest extends TestCase
         $this->assertEquals(['response_ms' => 15.0, 'html_bytes' => 24576.0], $data['performance']['viewer']['']);
         $this->assertEquals(['response_ms' => 20.0, 'html_bytes' => null], $data['performance']['viewer']['/view/retro_42323']);
         $this->assertArrayNotHasKey('/view/retro_52322', $data['performance']['viewer']);
-        $this->assertStringContainsString('24.0 KiB', $view->render());
+        $this->assertEquals(['response_ms' => 10.0, 'html_bytes' => 32768.0], $data['previousPerformance']['viewer']['']);
+        $html = $view->render();
+        $this->assertStringContainsString('24.0 KiB', $html);
+        $this->assertStringContainsString("+50\u{00a0}% · Up from 10.0 ms", $html);
+        $this->assertStringContainsString("−25\u{00a0}% · Down from 32.0 KiB", $html);
+        $this->assertStringContainsString("−83.3\u{00a0}% · Down from 120.0 ms", $html);
+        $this->assertStringNotContainsString('from 4.0 KiB', $html);
+        $this->assertStringContainsString('metric-trend--down metric-trend--lower-better', $html);
+        $this->assertStringContainsString('metric-trend--up metric-trend--lower-better', $html);
+        $this->assertStringContainsString('Comparison period', $html);
+        $this->assertTrue($data['hasComparablePerformance']);
+        $this->assertStringNotContainsString('no matching performance measurements', $html);
         $this->assertCount(25, $data['treeTargets']['album']['paths']);
         $this->assertTrue($data['treeTargets']['album']['hasMore']);
         $this->assertMatchesRegularExpression('~<summary[^>]*>\s*<span[^>]*>\s*<code>/view/\{retro_id\}</code>.*?</summary>\s*<ul[^>]*>.*?/view/retro_42323.*?/view/retro_52322~s', $view->render());
@@ -122,6 +143,12 @@ final class RouteDirectoryTest extends TestCase
         $this->assertSame(['/album/rare'], array_column($search['treeTargets']['album']['paths'], 'path'));
         $this->assertSame([], $render('q=rare&group=viewer')->getData()['entries']);
         $this->assertSame([20, 12], array_column($render('q=%2Fview%2F%7Bretro_id%7D')->getData()['treeTargets']['viewer']['paths'], 'views'));
+        $custom = $render('q=view&group=viewer&compare_from=2026-12-05&compare_to=2026-12-05&lang=en');
+        $this->assertEquals(['response_ms' => 24.0, 'html_bytes' => 12288.0], $custom->getData()['previousPerformance']['viewer']['']);
+        $this->assertStringContainsString("+100\u{00a0}% · Up from 12.0 KiB", $custom->render());
+        $noComparison = $render('q=view&compare_from=2026-12-04&compare_to=2026-12-04&lang=en');
+        $this->assertFalse($noComparison->getData()['hasComparablePerformance']);
+        $this->assertStringContainsString('no matching performance measurements', $noComparison->render());
 
         $legacyLink = $render('view=list&q=rare')->render();
         $this->assertStringContainsString('class="route-tree-panel"', $legacyLink);

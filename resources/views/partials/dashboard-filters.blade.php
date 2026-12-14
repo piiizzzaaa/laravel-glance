@@ -1,4 +1,4 @@
-@php($filterContext = $pageParameters + $pageContext)
+@php($filterContext = $pageParameters + $pageContext + $filters->comparisonQuery())
 <div class="filter-stack">
     @unless ($onEvents)
     <section class="filter-section" id="group-filter" aria-labelledby="group-filter-heading">
@@ -34,10 +34,10 @@
             @endforeach
         </div>
         <form class="trend-filter" data-filter-form action="{{ route($pageRoute, $pageParameters) }}" method="get">
-            @foreach ($pageContext + array_intersect_key($filters->query(), ['group' => true]) as $name => $value)
+            @foreach ($pageContext + $filters->comparisonQuery() + array_intersect_key($filters->query(), ['group' => true]) as $name => $value)
                 <input type="hidden" name="{{ $name }}" value="{{ $value }}">
             @endforeach
-            <input type="hidden" name="period" value="custom">
+            <input type="hidden" name="period" value="custom" data-filter-value>
             @php($maximumDate = now()->toDateString())
             <div class="filter-dates">
                 <label>{{ $locale->text('range_from') }}
@@ -52,4 +52,7 @@
             <noscript><button type="submit">{{ $locale->text('apply') }}</button></noscript>
         </form>
     </section>
+    @if ($showComparison)
+        @include('glance::partials.comparison-filter')
+    @endif
 </div>

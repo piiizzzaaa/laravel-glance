@@ -121,7 +121,7 @@ final class TrafficReportTest extends TestCase
             ->assertViewHas('selectedValues', ['Safari', 'Chrome'])
             ->assertViewHas('report', fn (array $report): bool => $report['days'] === ['2026-12-07' => 6, '2026-12-14' => 7]
                 && $report['topRoutes'] === ['books.index' => 7, 'books.show' => 6])
-            ->assertSee('<dd>13</dd>', escape: false)
+            ->assertSee('<dd>13', escape: false)
             ->assertSee('76.9')
             ->assertSee('23.1')
             ->assertDontSee('12.5')
@@ -186,7 +186,7 @@ final class TrafficReportTest extends TestCase
                     && $report['topRoutes'] === ['books.show' => 10])
                 ->assertSee($heading.' im Zeitverlauf')
                 ->assertSee('Alle '.$resetLabel.' anzeigen')
-                ->assertSee('<dd>10</dd>', escape: false)
+                ->assertSee('<dd>10', escape: false)
                 ->assertSee('conic-gradient(#008eb7 0% 60%, #e59400 60% 100%)')
                 ->assertSee('name="value" value="'.$first.','.$second.'"', escape: false)
                 ->assertSee('name="group" value="catalog"', escape: false);
@@ -197,7 +197,7 @@ final class TrafficReportTest extends TestCase
                 $response->assertSee('class="traffic-category-icon"', escape: false);
             }
 
-            $this->get($path)->assertOk()->assertSee('<dd>12</dd>', escape: false);
+            $this->get($path)->assertOk()->assertSee('<dd>12', escape: false);
         }
 
         $this->get('/glance/traffic/language?period=day&group=catalog&value=de,fr&lang=en')
@@ -207,26 +207,69 @@ final class TrafficReportTest extends TestCase
             ->assertSee('Preferred browser languages');
     }
 
-    public function test_pending_reports_have_own_pages_and_keep_the_filters(): void
+    public function test_app_language_and_custom_dimensions_have_filters_and_a_period_comparison(): void
     {
         config([
             'app.key' => 'base64:'.base64_encode(random_bytes(32)),
             'database.default' => 'testing',
             'glance.route_groups' => ['catalog' => ['books.*']],
-            'glance.custom_page_view_dimensions' => ['theme' => ['label' => 'Reading theme', 'values' => []]],
+            'glance.custom_page_view_dimensions' => [
+                'theme' => [
+                    'label' => 'glance::dashboard.theme',
+                    'values' => ['dark' => 'glance::dashboard.dark', 'light,high' => 'Light high contrast', 'light' => 'glance::dashboard.light'],
+                    'client' => true,
+                ],
+                'edition' => ['label' => 'Edition', 'values' => ['public' => 'Public']],
+            ],
         ]);
         $this->withoutMiddleware([Authenticate::class, Authorize::class]);
+        $this->artisan('migrate')->assertSuccessful();
         $this->travelTo(now()->setDate(2026, 12, 7)->setTime(12, 0));
+        app(CounterStore::class)->store(CounterBuffer::PAGE_VIEWS, 'app-dimension-report-test', [
+            '2026-12-05|books.show' => 6,
+            '2026-12-07|books.show' => 12,
+            '2026-12-07|home' => 20,
+            'route-dimension:["2026-12-05","books.show","theme","dark"]' => 4,
+            'route-dimension:["2026-12-05","books.show","theme","light,high"]' => 2,
+            'route-dimension:["2026-12-07","books.show","theme","dark"]' => 6,
+            'route-dimension:["2026-12-07","books.show","theme","light,high"]' => 3,
+            'route-dimension:["2026-12-07","books.show","theme","light"]' => 3,
+            'route-dimension:["2026-12-07","home","theme","dark"]' => 20,
+            'route-dimension:["2026-12-05","books.show","locale","de"]' => 4,
+            'route-dimension:["2026-12-05","books.show","locale","fr"]' => 2,
+            'route-dimension:["2026-12-07","books.show","locale","de"]' => 9,
+            'route-dimension:["2026-12-07","books.show","locale","fr"]' => 3,
+            'route-dimension:["2026-12-07","home","locale","en"]' => 20,
+        ]);
 
-        foreach (['locale', 'theme'] as $report) {
-            $this->get('/glance/traffic/'.$report.'?period=day&group=catalog&lang=de')
-                ->assertOk()
-                ->assertViewIs('glance::coming-soon')
-                ->assertSee('Demnächst')
-                ->assertSee('action="'.url('/glance/traffic/'.$report).'"', escape: false)
-                ->assertSee('name="group" value="catalog"', escape: false);
-        }
+        $filters = '?period=day&group=catalog&compare_from=2026-12-05&compare_to=2026-12-05&lang=de';
+        $this->get('/glance/traffic/locale'.$filters.'&value=de,fr')
+            ->assertOk()
+            ->assertViewIs('glance::traffic')
+            ->assertViewHas('selectedValues', ['de', 'fr'])
+            ->assertViewHas('previousTraffic', fn (array $previous): bool => $previous['selected'] === 6)
+            ->assertSee('App-Sprachen im Zeitverlauf')
+            ->assertSee(extension_loaded('intl') ? 'Französisch (fr)' : 'fr')
+            ->assertSee("+100\u{00a0}%");
 
+        $this->get('/glance/traffic/theme'.$filters.'&value='.rawurlencode('["dark","light,high"]'))
+            ->assertOk()
+            ->assertViewIs('glance::traffic')
+            ->assertViewHas('selectedValues', ['dark', 'light,high'])
+            ->assertViewHas('report', fn (array $report): bool => $report['days'] === ['2026-12-07' => 9]
+                && $report['topRoutes'] === ['books.show' => 9])
+            ->assertViewHas('previousTraffic', fn (array $previous): bool => $previous['selected'] === 6
+                && $previous['routes'] === ['books.show' => 6])
+            ->assertSee('Farbschema im Zeitverlauf')
+            ->assertSee('Light high contrast')
+            ->assertSee('Dunkel')
+            ->assertSee("+50\u{00a0}%")
+            ->assertSee('conic-gradient(')
+            ->assertSee('action="/glance/traffic/theme#traffic-ranking"', escape: false)
+            ->assertSee('name="group" value="catalog"', escape: false)
+            ->assertSee('name="compare_from" value="2026-12-05"', escape: false);
+
+        $this->get('/glance/traffic/edition'.$filters)->assertOk()->assertSee('Edition im Zeitverlauf');
         $this->get('/glance/traffic/unknown')->assertNotFound();
 
         config(['glance.page_view_dimensions' => ['source']]);
@@ -234,5 +277,7 @@ final class TrafficReportTest extends TestCase
         $this->get('/glance/traffic/os')->assertNotFound();
         $this->get('/glance/traffic/device')->assertNotFound();
         $this->get('/glance/traffic/language')->assertNotFound();
+        $this->get('/glance/traffic/locale')->assertNotFound();
+        $this->get('/glance/traffic/theme')->assertOk();
     }
 }

@@ -25,6 +25,14 @@
         @unless ($hasCounts)
             <p>{{ $locale->text('awaiting_migration') }}</p>
         @endunless
+        @if ($performance !== [] && $performanceComparison !== null)
+            @php([$comparisonFrom, $comparisonTo] = $performanceComparison)
+            <p class="report-context route-tree-comparison">
+                {{ $locale->text('comparison_period') }} ·
+                <time datetime="{{ $comparisonFrom->toDateString() }}">{{ $locale->date($comparisonFrom->toDateString(), 'L') }}</time>@if (! $comparisonFrom->isSameDay($comparisonTo)) – <time datetime="{{ $comparisonTo->toDateString() }}">{{ $locale->date($comparisonTo->toDateString(), 'L') }}</time>@endif
+                @unless ($hasComparablePerformance) · {{ $locale->text('route_performance_comparison_empty') }} @endunless
+            </p>
+        @endif
 
         @if ($entries === [])
             <p>{{ $locale->text('no_matching_routes') }}</p>

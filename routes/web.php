@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Piiizzzaaa\Glance\Http\ComingSoonController;
 use Piiizzzaaa\Glance\Http\EventsController;
 use Piiizzzaaa\Glance\Http\HealthController;
 use Piiizzzaaa\Glance\Http\PageViewsController;
@@ -22,12 +21,16 @@ Route::prefix(config('glance.path', 'glance'))
             Route::get('/traffic/'.$dimension, TrafficController::class)
                 ->defaults('dimension', $dimension)->name('glance.traffic.'.$dimension);
         }
-        Route::get('/traffic/{report}', ComingSoonController::class)->name('glance.traffic.pending');
+        Route::get('/traffic/{dimension}', TrafficController::class)->name('glance.traffic.dimension');
         Route::get('/events', EventsController::class)->name('glance.events');
         Route::get('/live', [PreviewController::class, 'livePage'])->name('glance.live.page');
         Route::get('/live/data', [PreviewController::class, 'live'])->name('glance.live');
         Route::get('/assets/live.js', [PreviewController::class, 'liveScript'])->name('glance.live.script');
         Route::get('/assets/{asset}', [PreviewController::class, 'dashboardAsset'])
-            ->whereIn('asset', ['dashboard.css', 'dashboard.js', 'glance_light.png', 'glance_dark.png'])->name('glance.dashboard.asset');
+            ->whereIn('asset', [
+                'dashboard.css', 'dashboard.js',
+                'glance_light.png', 'glance_dark.png',
+                'glance_light_horizontal.png', 'glance_dark_horizontal.png',
+            ])->name('glance.dashboard.asset');
         Route::get('/assets/glance.png', [PreviewController::class, 'logo'])->name('glance.logo');
     });

@@ -28,6 +28,7 @@ Glance is installed into a Laravel host through Composer. Keep the package indep
 | Set in host config | `glance.referrer_hosts_per_day` | `100` | Limits distinct referrer hostnames admitted daily. |
 | `GLANCE_PREVIEW_ENABLED` | `glance.preview_enabled` | `false` | Loads the preview route and views. |
 | `GLANCE_PATH` | `glance.path` | `glance` | Mounts the preview at a path such as `/glance` or `/admin/analytics`. |
+| `GLANCE_LOGO_LIGHT`, `GLANCE_LOGO_DARK` | `glance.logo.light`, `glance.logo.dark` | Bundled theme logos | Overrides the navbar logo with a public asset path or image URL for each theme. |
 | `GLANCE_REDIS_CONNECTION` | `glance.redis_connection` | `default` | Selects a named Laravel Redis connection. |
 | `GLANCE_REDIS_PREFIX` | `glance.redis_prefix` | `glance` | Separates buffers for Glance installations with otherwise shared Redis key prefixes. |
 | Set in host config | `glance.route_groups` | `[]` | Defines dashboard groups as IDs mapped to lists of route names or wildcard patterns. |
