@@ -5,6 +5,7 @@ namespace Piiizzzaaa\Glance\Http;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
+use Piiizzzaaa\Glance\PageViews\Geography;
 
 final class DashboardFilters
 {
@@ -19,6 +20,7 @@ final class DashboardFilters
         public readonly CarbonImmutable $from,
         public readonly CarbonImmutable $through,
         public readonly ?string $group,
+        public readonly ?string $geography,
         public readonly bool $invalidRange,
         public readonly bool $invalidComparison,
         public readonly ?array $customComparison,
@@ -28,12 +30,16 @@ final class DashboardFilters
     ) {}
 
     /** @param array<string, list<string>> $groups */
-    public static function fromRequest(Request $request, array $groups): self
+    public static function fromRequest(Request $request, array $groups, bool $withGeography = false): self
     {
         $today = now()->toImmutable()->startOfDay();
         $period = $request->query('period');
         $group = $request->query('group');
         $group = is_string($group) && isset($groups[$group]) ? $group : null;
+        $geo = $request->query('geo');
+        $geo = $withGeography && Geography::enabled() && is_string($geo)
+            && (preg_match('/^[A-Z]{2}$/D', $geo) || $geo === 'unknown' || in_array($geo, Geography::REGIONS, true))
+            ? $geo : null;
         $invalid = false;
         $compareFrom = $request->query('compare_from');
         $compareTo = $request->query('compare_to');
@@ -49,7 +55,7 @@ final class DashboardFilters
             $through = self::parseDate($request->query('to'), $today);
 
             if ($from !== null && $through !== null && $from <= $through) {
-                return new self('custom', $from, $through, $group, false, $invalidComparison, $customComparison, [
+                return new self('custom', $from, $through, $group, $geo, false, $invalidComparison, $customComparison, [
                     'period' => 'custom', 'from' => $from->toDateString(), 'to' => $through->toDateString(),
                 ], $through, $today);
             }
@@ -66,7 +72,7 @@ final class DashboardFilters
             'year' => [$date->startOfYear(), $date->endOfYear()->startOfDay()],
         };
 
-        return new self($period, $from, $end->min($today), $group, $invalid, $invalidComparison, $customComparison, [
+        return new self($period, $from, $end->min($today), $group, $geo, $invalid, $invalidComparison, $customComparison, [
             'period' => $period, 'date' => $date->toDateString(),
         ], $end, $today);
     }
@@ -88,7 +94,7 @@ final class DashboardFilters
     {
         $query = $this->periodQuery + $this->comparisonQuery();
 
-        return $this->group === null ? $query : $query + ['group' => $this->group];
+        return $query + array_filter(['group' => $this->group, 'geo' => $this->geography], static fn ($value) => $value !== null);
     }
 
     /** @return array<string, string> */

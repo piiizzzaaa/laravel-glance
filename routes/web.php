@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Piiizzzaaa\Glance\Http\EventsController;
+use Piiizzzaaa\Glance\Http\GeographyController;
 use Piiizzzaaa\Glance\Http\HealthController;
 use Piiizzzaaa\Glance\Http\PageViewsController;
 use Piiizzzaaa\Glance\Http\PreviewController;
@@ -15,6 +16,7 @@ Route::prefix(config('glance.path', 'glance'))
         Route::get('/routes', RoutesController::class)->name('glance.routes');
         Route::get('/health', HealthController::class)->name('glance.health');
         Route::get('/page-views', PageViewsController::class)->name('glance.page-views');
+        Route::get('/traffic/geography', GeographyController::class)->name('glance.geography');
         Route::get('/traffic/source', TrafficController::class)->defaults('dimension', 'source')->name('glance.traffic.source');
         Route::get('/traffic/referrer', TrafficController::class)->defaults('dimension', 'referrer')->name('glance.traffic.referrer');
         foreach (TrafficController::PIE_DIMENSIONS as $dimension) {

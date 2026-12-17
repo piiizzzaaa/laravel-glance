@@ -1,4 +1,5 @@
 @php($filterContext = $pageParameters + $pageContext + $filters->comparisonQuery())
+@php($scopeQuery = array_intersect_key($filters->query(), ['group' => true, 'geo' => true]))
 <div class="filter-stack">
     @unless ($onEvents)
     <section class="filter-section" id="group-filter" aria-labelledby="group-filter-heading">
@@ -17,7 +18,7 @@
         <h3 id="range-heading">{{ $locale->text('time_range') }}</h3>
         <div class="filter-presets">
             @foreach ($filters::PRESETS as $preset)
-                <a data-filter-link href="{{ route($pageRoute, $filterContext + ['period' => $preset] + ($filters->group === null ? [] : ['group' => $filters->group])) }}"
+                <a data-filter-link href="{{ route($pageRoute, $filterContext + ['period' => $preset] + $scopeQuery) }}"
                     @if ($filters->period === $preset) aria-current="true" @endif>{{ $locale->text('period_'.$preset) }}</a>
             @endforeach
         </div>
@@ -34,7 +35,7 @@
             @endforeach
         </div>
         <form class="trend-filter" data-filter-form action="{{ route($pageRoute, $pageParameters) }}" method="get">
-            @foreach ($pageContext + $filters->comparisonQuery() + array_intersect_key($filters->query(), ['group' => true]) as $name => $value)
+            @foreach ($pageContext + $filters->comparisonQuery() + $scopeQuery as $name => $value)
                 <input type="hidden" name="{{ $name }}" value="{{ $value }}">
             @endforeach
             <input type="hidden" name="period" value="custom" data-filter-value>
@@ -54,5 +55,8 @@
     </section>
     @if ($showComparison)
         @include('glance::partials.comparison-filter')
+    @endif
+    @if ($showGeoFilter)
+        @include('glance::partials.geography-filter')
     @endif
 </div>

@@ -43,8 +43,10 @@ final class DimensionTotals
      * @param  string|list<string>|null  $value
      * @return array{total: int, distinct: int, ranked: array<string, int>, days: array<string, int>, topRoutes: array<string, int>|null}|null
      */
-    public function trafficReport(CarbonImmutable $from, CarbonImmutable $through, string $dimension, ?array $routes, string|array|null $value): ?array
-    {
+    public function trafficReport(
+        CarbonImmutable $from, CarbonImmutable $through, string $dimension, ?array $routes, string|array|null $value,
+        bool $includeTopRoutes = true,
+    ): ?array {
         $observations = $this->observations($from, $through, [$dimension], $routes);
         if ($observations === null) {
             return null;
@@ -61,7 +63,7 @@ final class DimensionTotals
         $days = $observations->when($value !== null, fn (Builder $query) => $query->whereIn('value', (array) $value))
             ->selectRaw('day, SUM(views) AS total')->groupBy('day')->orderBy('day')->pluck('total', 'day');
 
-        $routeObservations = $this->observations($from, $through, [$dimension], $routes, byRoute: true);
+        $routeObservations = $includeTopRoutes ? $this->observations($from, $through, [$dimension], $routes, byRoute: true) : null;
         $topRoutes = $routeObservations?->when($value !== null, fn (Builder $query) => $query->whereIn('value', (array) $value))
             ->selectRaw('route, SUM(views) AS total')->groupBy('route')
             ->orderByDesc('total')->orderBy('route')->limit(8)->pluck('total', 'route');
@@ -81,6 +83,23 @@ final class DimensionTotals
         $day = Schema::hasTable($table) ? DB::table($table)->where('dimension', $dimension)->min('day') : null;
 
         return $day === null ? null : CarbonImmutable::parse($day);
+    }
+
+    /** @param list<string>|null $routes
+     *  @return array{total: int, domains: array<string, int>}
+     */
+    public function doiReferrers(CarbonImmutable $from, CarbonImmutable $through, ?array $routes): array
+    {
+        $rows = $this->observations($from, $through, ['source', PageViewDimensions::DOI_REFERRER], $routes)
+            ?->where(fn (Builder $query) => $query->where('dimension', PageViewDimensions::DOI_REFERRER)->orWhere('value', 'doi'))
+            ->selectRaw('dimension, value, SUM(views) AS total')->groupBy('dimension', 'value')
+            ->orderByDesc('total')->orderBy('value')->get()->groupBy('dimension');
+
+        return [
+            'total' => (int) ($rows['source'][0]->total ?? 0),
+            'domains' => ($rows[PageViewDimensions::DOI_REFERRER] ?? collect())
+                ->pluck('total', 'value')->map(static fn ($count): int => (int) $count)->all(),
+        ];
     }
 
     /**

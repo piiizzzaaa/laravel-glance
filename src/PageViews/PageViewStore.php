@@ -38,9 +38,9 @@ final class PageViewStore
     /**
      * @return array<string, int>|null
      */
-    public function totalsByRoute(CarbonImmutable $from, CarbonImmutable $through): ?array
+    public function totalsByRoute(CarbonImmutable $from, CarbonImmutable $through, ?array $countries = null): ?array
     {
-        return $this->pageViewsQuery()?->whereBetween('day', [$from->toDateString(), $through->toDateString()])
+        return $this->pageViewsQuery($countries)?->whereBetween('day', [$from->toDateString(), $through->toDateString()])
             ->selectRaw('route, SUM(views) AS total')
             ->groupBy('route')
             ->orderByDesc('total')
@@ -53,9 +53,9 @@ final class PageViewStore
     /** @param list<string>|null $routes
      * @return array<string, int>
      */
-    public function totalsByDay(CarbonImmutable $from, CarbonImmutable $through, ?array $routes): array
+    public function totalsByDay(CarbonImmutable $from, CarbonImmutable $through, ?array $routes, ?array $countries = null): array
     {
-        $query = $this->pageViewsQuery()?->whereBetween('day', [$from->toDateString(), $through->toDateString()]);
+        $query = $this->pageViewsQuery($countries)?->whereBetween('day', [$from->toDateString(), $through->toDateString()]);
 
         if ($routes !== null) {
             $query?->whereIn('route', $routes);
@@ -115,12 +115,15 @@ final class PageViewStore
         return $report;
     }
 
-    private function pageViewsQuery(): ?Builder
+    private function pageViewsQuery(?array $countries = null): ?Builder
     {
-        if (! Schema::hasTable('glance_page_views')) {
+        $table = $countries === null ? 'glance_page_views' : 'glance_page_view_route_dimensions';
+        if (! Schema::hasTable($table)) {
             return null;
         }
 
-        return DB::table('glance_page_views');
+        return $countries === null ? DB::table($table) : DB::table($table)
+            ->where('dimension', Geography::DIMENSION)
+            ->whereIn('value', $countries);
     }
 }

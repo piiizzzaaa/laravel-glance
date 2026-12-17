@@ -21,6 +21,53 @@ final class TrafficReportTest extends TestCase
         $app['config']->set('glance.preview_enabled', true);
     }
 
+    public function test_the_doi_source_shows_referring_domains_and_distinguishes_unavailable_history(): void
+    {
+        config([
+            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'database.default' => 'testing',
+            'glance.route_groups' => ['catalog' => ['books.*']],
+        ]);
+        $this->withoutMiddleware([Authenticate::class, Authorize::class]);
+        $this->artisan('migrate')->assertSuccessful();
+        $this->travelTo(now()->setDate(2026, 12, 14)->setTime(12, 0));
+        app(CounterStore::class)->store(CounterBuffer::PAGE_VIEWS, 'doi-referrer-report', [
+            '2026-12-14|books.show' => 10,
+            '2026-12-14|home' => 9,
+            'dimension:["2026-12-14","source","doi"]' => 19,
+            'dimension:["2026-12-14","doi_referrer","catalog.example"]' => 4,
+            'dimension:["2026-12-14","doi_referrer","journal.example"]' => 2,
+            'dimension:["2026-12-14","doi_referrer","unknown"]' => 2,
+            'dimension:["2026-12-14","doi_referrer","other"]' => 1,
+            'route-dimension:["2026-12-14","books.show","source","doi"]' => 10,
+            'route-dimension:["2026-12-14","books.show","doi_referrer","catalog.example"]' => 4,
+            'route-dimension:["2026-12-14","books.show","doi_referrer","unknown"]' => 2,
+            'route-dimension:["2026-12-14","books.show","doi_referrer","other"]' => 1,
+            'route-dimension:["2026-12-14","home","source","doi"]' => 9,
+            'route-dimension:["2026-12-14","home","doi_referrer","journal.example"]' => 2,
+        ]);
+
+        $this->get('/glance/traffic/source?value=doi&period=day&group=catalog&lang=de')
+            ->assertOk()
+            ->assertViewHas('doiReferrers', ['total' => 10, 'domains' => ['catalog.example' => 4, 'unknown' => 2, 'other' => 1]])
+            ->assertSee('Herkunft der DOI-Aufrufe')
+            ->assertSee('catalog.example')
+            ->assertSee('Herkunft unbekannt')
+            ->assertSee('Herkunftserfassung nicht verfügbar')
+            ->assertSee('20,0')
+            ->assertSee('30,0')
+            ->assertDontSee('journal.example');
+
+        $this->get('/glance/traffic/source?value=doi&period=day&lang=en')
+            ->assertOk()
+            ->assertSee('journal.example');
+
+        $this->get('/glance/traffic/source?period=day&lang=en')
+            ->assertOk()
+            ->assertSee('#doi-referrers')
+            ->assertDontSee('Where DOI visits came from');
+    }
+
     public function test_the_reports_share_filters_and_use_separate_denominators(): void
     {
         config([

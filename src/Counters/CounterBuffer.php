@@ -5,6 +5,7 @@ namespace Piiizzzaaa\Glance\Counters;
 use Illuminate\Redis\Connections\Connection;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
+use Piiizzzaaa\Glance\PageViews\PageViewDimensions;
 
 final class CounterBuffer
 {
@@ -73,6 +74,14 @@ final class CounterBuffer
         $referrer = $dimensions['referrer'] ?? '';
         unset($dimensions['referrer']);
         $fields = [$day.'|'.$route, ...$this->dimensionFields($day, $dimensions, $route)];
+        $doiReferrer = null;
+        if (($dimensions['source'] ?? null) === 'doi'
+            && in_array('referrer', config('glance.page_view_dimensions', PageViewDimensions::BUILT_IN), true)) {
+            $doiReferrer = $referrer === '' || in_array($referrer, PageViewDimensions::DOI_HOSTS, true) ? null : $referrer;
+            if ($doiReferrer === null) {
+                array_push($fields, ...$this->dimensionFields($day, [PageViewDimensions::DOI_REFERRER => 'unknown'], $route));
+            }
+        }
 
         if ($hour !== null) {
             $fields[] = self::HOURLY_PREFIX.json_encode([$day, $hour, $route], JSON_THROW_ON_ERROR);
@@ -110,6 +119,10 @@ final class CounterBuffer
             $persistPerformance ? self::PERFORMANCE_PREFIX.json_encode([$day, $route, ''], JSON_THROW_ON_ERROR) : '',
             $persistPerformance && $target !== null
                 ? self::PERFORMANCE_PREFIX.json_encode([$day, $route, $target], JSON_THROW_ON_ERROR) : '',
+            $doiReferrer === null ? '' : $this->dimensionField($day, PageViewDimensions::DOI_REFERRER, $doiReferrer),
+            $doiReferrer === null ? '' : $this->dimensionField($day, PageViewDimensions::DOI_REFERRER, $doiReferrer, $route),
+            $doiReferrer === null ? '' : $this->dimensionField($day, PageViewDimensions::DOI_REFERRER, 'other'),
+            $doiReferrer === null ? '' : $this->dimensionField($day, PageViewDimensions::DOI_REFERRER, 'other', $route),
         ];
 
         $this->redis()->eval(<<<'LUA'
@@ -117,15 +130,23 @@ final class CounterBuffer
                 local host = ARGV[1]
                 local field = ARGV[3]
                 local routeField = ARGV[7]
+                local doiField = ARGV[15]
+                local doiRouteField = ARGV[16]
                 if redis.call('SISMEMBER', KEYS[2], host) == 1 or redis.call('SCARD', KEYS[2]) < tonumber(ARGV[2]) then
                     redis.call('SADD', KEYS[2], host)
                     redis.call('EXPIRE', KEYS[2], 172800)
                 else
                     field = ARGV[4]
                     routeField = ARGV[8]
+                    doiField = ARGV[17]
+                    doiRouteField = ARGV[18]
                 end
                 redis.call('HINCRBY', KEYS[1], field, 1)
                 redis.call('HINCRBY', KEYS[1], routeField, 1)
+                if doiField ~= '' then
+                    redis.call('HINCRBY', KEYS[1], doiField, 1)
+                    redis.call('HINCRBY', KEYS[1], doiRouteField, 1)
+                end
             end
             if ARGV[5] ~= '' then
                 local previous = redis.call('HGET', KEYS[1], ARGV[5])
@@ -146,7 +167,7 @@ final class CounterBuffer
                     end
                 end
             end
-            for index = 15, #ARGV do
+            for index = 19, #ARGV do
                 redis.call('HINCRBY', KEYS[1], ARGV[index], 1)
             end
             if KEYS[3] and redis.call('INCR', KEYS[3]) == 1 then

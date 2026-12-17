@@ -81,7 +81,7 @@
                     @php($share = 100 * $count / $report['total'])
                     <li>
                         <div class="ranked-row">
-                            <a class="ranked-name" href="{{ route($reportRoute, $filters->query() + ['value' => $value], absolute: false) }}#traffic-over-time"
+                            <a class="ranked-name" href="{{ route($reportRoute, $filters->query() + ['value' => $value], absolute: false) }}#{{ $dimension === 'source' && $value === 'doi' ? 'doi-referrers' : 'traffic-over-time' }}"
                                 @if ($selected === (string) $value) aria-current="true" @endif>
                                 {{ $locale->dimensionValue((string) $value, []) }}
                             </a>
@@ -94,6 +94,10 @@
                 @endforeach
             </ol>
         </section>
+    @endif
+
+    @if ($doiReferrers !== null)
+        @include('glance::partials.doi-referrers')
     @endif
 
     @if ($topRoutes !== [])

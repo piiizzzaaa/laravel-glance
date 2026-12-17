@@ -10,6 +10,7 @@ return [
     'page_view_exclude_paths' => [],
     'page_view_exclude_groups' => [],
     'page_view_dimensions' => ['browser', 'os', 'device', 'referrer', 'source', 'language', 'locale'],
+    'geoip_database' => env('GLANCE_GEOIP_DATABASE'),
     'page_view_target_parameters' => [],
     'page_view_query_parameters' => [],
     'page_view_titles' => env('GLANCE_PAGE_VIEW_TITLES', true),

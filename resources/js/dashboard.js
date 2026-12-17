@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const filterStatus = panel.querySelector('[data-filter-status]');
     const filterForms = [...panel.querySelectorAll('form[data-filter-form]')].map((form) => ({
         form,
-        fields: [...form.querySelectorAll('input:not([type="hidden"])')],
+        fields: [...form.querySelectorAll('input:not([type="hidden"]), select')],
         countdown: form.querySelector('[data-filter-countdown]'),
         rangeError: form.querySelector('[data-filter-date-error]'),
     }));
@@ -78,7 +78,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function changedFilters() {
-        return filterForms.filter(({ fields }) => fields.some((field) => field.value !== field.defaultValue || field.validity.badInput));
+        return filterForms.filter(({ fields }) => fields.some((field) => {
+            const initial = field instanceof HTMLSelectElement
+                ? [...field.options].find((option) => option.defaultSelected)?.value ?? field.options[0]?.value
+                : field.defaultValue;
+            return field.value !== initial || field.validity.badInput;
+        }));
     }
 
     function validFilters(filters) {
@@ -104,6 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 query.set(field.name, field.value);
             }
         }
+        if (query.get('geo') === '') query.delete('geo');
         url.search = query.toString();
         rememberFilterPosition();
         window.location.assign(url);

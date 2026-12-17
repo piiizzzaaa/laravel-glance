@@ -34,6 +34,10 @@ final class PageViewDimensions
         'facebook.com', 'instagram.com', 'linkedin.com', 'reddit.com', 't.co', 'tiktok.com', 'x.com', 'bsky.app',
     ];
 
+    public const DOI_HOSTS = ['doi.org', 'dx.doi.org'];
+
+    public const DOI_REFERRER = 'doi_referrer';
+
     /**
      * @return array<string, string>
      */
@@ -56,10 +60,13 @@ final class PageViewDimensions
             }
 
             $campaign = $request->query('utm_source');
+            $campaign = is_string($campaign) ? trim($campaign) : '';
             $values['source'] = match (true) {
-                is_string($campaign) && trim($campaign) !== '' => 'campaign',
+                strtolower($campaign) === 'doi' => 'doi',
+                $campaign !== '' => 'campaign',
                 $host === null => 'direct',
                 ! $external => 'internal',
+                in_array($host, self::DOI_HOSTS, true) => 'doi',
                 $this->matchesHost($host, self::SEARCH_HOSTS) => 'search',
                 $this->matchesHost($host, self::SOCIAL_HOSTS) => 'social',
                 default => 'referral',
@@ -75,7 +82,9 @@ final class PageViewDimensions
             $values['locale'] = $this->language(app()->getLocale());
         }
 
-        return array_intersect_key($values, $enabled) + $this->custom(
+        $geography = Geography::enabled() ? [Geography::DIMENSION => app(Geography::class)->country($request)] : [];
+
+        return array_intersect_key($values, $enabled) + $geography + $this->custom(
             (array) $request->attributes->get('glance.dimensions', []),
             client: false,
         );
@@ -87,7 +96,7 @@ final class PageViewDimensions
     public function definitions(): array
     {
         return array_filter(
-            array_diff_key(config('glance.custom_page_view_dimensions', []), array_fill_keys(self::BUILT_IN, true)),
+            array_diff_key(config('glance.custom_page_view_dimensions', []), array_fill_keys([...self::BUILT_IN, Geography::DIMENSION, self::DOI_REFERRER], true)),
             static fn ($key): bool => is_string($key) && preg_match('/^[a-z][a-z0-9_]{0,63}$/D', $key) === 1,
             ARRAY_FILTER_USE_KEY,
         );

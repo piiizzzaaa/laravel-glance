@@ -4,13 +4,16 @@
     $onHealth = $currentPage === 'health';
     $onTraffic = $currentPage === 'traffic';
     $onEvents = $currentPage === 'events';
-    $showComparison = in_array($currentPage, ['overview', 'page-views', 'events', 'traffic', 'routes'], true);
+    $geoEnabled = \Piiizzzaaa\Glance\PageViews\Geography::enabled();
+    $showGeoFilter = $geoEnabled && in_array($currentPage, ['geography', 'page-views'], true);
+    $showComparison = in_array($currentPage, ['overview', 'page-views', 'events', 'traffic', 'routes', 'geography'], true);
     [$pageLabel, $pageRoute] = match ($currentPage) {
         'routes' => ['all_routes', 'glance.routes'],
         'live' => ['menu_live', 'glance.live.page'],
         'health' => ['health', 'glance.health'],
         'page-views' => ['page_views', 'glance.page-views'],
         'traffic' => [$dimensionLabels[$dimension], $reportRoute],
+        'geography' => ['geography', 'glance.geography'],
         'events' => ['events', 'glance.events'],
         default => ['overview', 'glance.preview'],
     };
@@ -24,8 +27,9 @@
         $pageContext = $eventFilters;
     }
     $pageQuery = $pageParameters + $pageContext + $filters->query();
-    $overviewUrl = route('glance.preview', $filters->query(), absolute: false);
-    $routesUrl = route('glance.routes', $filters->query(), absolute: false);
+    $commonQuery = array_diff_key($filters->query(), ['geo' => true]);
+    $overviewUrl = route('glance.preview', $commonQuery, absolute: false);
+    $routesUrl = route('glance.routes', $commonQuery, absolute: false);
     $logoStyles = [];
     foreach (['light', 'dark'] as $theme) {
         $logo = config('glance.logo.'.$theme);
@@ -37,7 +41,7 @@
     $activeLanguage = $locale->language();
     $reportLinks = [
         ['icon' => 'overview', 'label' => $locale->text('overview'), 'url' => $overviewUrl, 'current' => $currentPage === 'overview'],
-        ...($liveEnabled ? [['icon' => 'live', 'label' => $locale->text('menu_live'), 'url' => route('glance.live.page', $filters->query(), absolute: false), 'current' => $onLive]] : []),
+        ...($liveEnabled ? [['icon' => 'live', 'label' => $locale->text('menu_live'), 'url' => route('glance.live.page', $commonQuery, absolute: false), 'current' => $onLive]] : []),
         ['icon' => 'views', 'label' => $locale->text('page_views'), 'url' => route('glance.page-views', $filters->query(), absolute: false), 'current' => $currentPage === 'page-views'],
         ['icon' => 'routes', 'label' => $locale->text('all_routes'), 'url' => $routesUrl, 'current' => $onRoutes],
     ];
@@ -48,23 +52,31 @@
             'icon' => $key,
             'label' => $locale->label($label),
             'url' => $builtIn
-                ? route('glance.traffic.'.$key, $filters->query(), absolute: false)
-                : route('glance.traffic.dimension', ['dimension' => $key] + $filters->query(), absolute: false),
+                ? route('glance.traffic.'.$key, $commonQuery, absolute: false)
+                : route('glance.traffic.dimension', ['dimension' => $key] + $commonQuery, absolute: false),
             'current' => $onTraffic && $dimension === $key,
+        ];
+    }
+    if ($geoEnabled) {
+        $trafficLinks[] = [
+            'icon' => 'geography',
+            'label' => $locale->text('geography'),
+            'url' => route('glance.geography', $filters->query(), absolute: false),
+            'current' => $currentPage === 'geography',
         ];
     }
     if (config('glance.events', []) !== []) {
         $reportLinks[] = [
             'icon' => 'events',
             'label' => $locale->text('events'),
-            'url' => route('glance.events', array_diff_key($filters->query(), ['group' => true]), absolute: false),
+            'url' => route('glance.events', array_diff_key($commonQuery, ['group' => true]), absolute: false),
             'current' => $onEvents,
         ];
     }
     $reportLinks[] = [
         'icon' => 'health',
         'label' => $locale->text('health'),
-        'url' => route('glance.health', $filters->query(), absolute: false),
+        'url' => route('glance.health', $commonQuery, absolute: false),
         'current' => $onHealth,
     ];
     $menuSections = ['reports' => $reportLinks, 'traffic' => $trafficLinks];

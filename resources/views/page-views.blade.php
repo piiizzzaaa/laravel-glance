@@ -14,6 +14,9 @@
         @if ($filters->group !== null)
             <p class="report-context">{{ $locale->label($groupLabels[$filters->group]) }}</p>
         @endif
+        @if ($filters->geography !== null)
+            <p class="report-context">{{ $locale->geography($filters->geography) }} · {{ $locale->text('geo_daily_data') }}</p>
+        @endif
         @if ($series !== [])
             @include('glance::partials.column-chart', ['bars' => $series, 'precision' => 0])
             @if ($unit === 'hour' && $total !== array_sum(array_column($series, 'value')))

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Number;
+use Piiizzzaaa\Glance\PageViews\Geography;
 
 final class DashboardLocale
 {
@@ -81,7 +82,7 @@ final class DashboardLocale
 
         return match ($value) {
             'unknown', 'bot', 'desktop', 'mobile', 'tablet', 'campaign', 'direct', 'internal',
-            'search', 'social', 'referral', 'other' => $this->text('traffic_'.$value),
+            'search', 'social', 'referral', 'doi', 'other' => $this->text('traffic_'.$value),
             default => $value,
         };
     }
@@ -99,6 +100,26 @@ final class DashboardLocale
         };
 
         return number_format($value, $precision, $decimal, $group);
+    }
+
+    public function geography(string $value): string
+    {
+        if (in_array($value, Geography::REGIONS, true)) {
+            return $this->text('geo_'.$value);
+        }
+
+        if ($value === 'unknown') {
+            return $this->text('traffic_unknown');
+        }
+
+        if (preg_match('/^[A-Z]{2}$/D', $value) && extension_loaded('intl')) {
+            $name = \Locale::getDisplayRegion('en_'.$value, $this->code());
+            if ($name !== false && $name !== '' && $name !== $value) {
+                return $name;
+            }
+        }
+
+        return Geography::countries()[$value]['name'] ?? $value;
     }
 
     public function bytes(int|float|null $bytes): string

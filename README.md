@@ -25,7 +25,7 @@ Add the Glance GitHub repository to the host application's Composer configuratio
 
 ```sh
 composer config repositories.glance vcs https://github.com/piiizzzaaa/laravel-glance.git
-composer require piiizzzaaa/laravel-glance:0.4.0
+composer require piiizzzaaa/laravel-glance:0.5.0
 php artisan glance:install
 ```
 
@@ -223,7 +223,11 @@ If you use the package defaults, you can also set `GLANCE_LOGO_LIGHT` and `GLANC
 
 Glance records browser family, OS family, device type, external referrer hostname, source channel, browser language and application language by default. Change the `page_view_dimensions` list in the host config to choose a subset. The traffic breakdown shows up to eight values per dimension. For a selected group, breakdowns are based on data collected after the per-route dimensions migration. Stop old workers, apply migrations and restart workers on upgrade before serving traffic with the new package.
 
-Source channels are campaign, direct or no referrer, internal, search, social and referral. A non-empty `utm_source` selects the campaign channel. Glance reads the hostname from external HTTP(S) referrers and buckets domains above `referrer_hosts_per_day` under **Other domains**. Glance stores no raw user agent, IP address or referrer path. Query parameter values require explicit configuration. Browser, OS and device classification is coarse and based on browser headers.
+Source channels are DOI, campaign, direct or no referrer, internal, search, social and referral. Glance reads the hostname from external HTTP(S) referrers and buckets domains above `referrer_hosts_per_day` under **Other domains**. Glance stores no raw user agent, IP address or referrer path. Query parameter values require explicit configuration. Browser, OS and device classification is coarse and based on browser headers.
+
+An untagged visit referred by `doi.org` or `dx.doi.org` uses the **DOI** channel. To track visits through DOI registrations you control, add `utm_source=doi` to the registered landing URL. That marker also selects **DOI** when a browser supplies a referring website or omits the header. Other non-empty `utm_source` values use **Campaign**. The referring domain remains the one supplied by the browser. During a redirect the browser may report the originating website, or omit the referrer, so an untagged visit can be attributed only from the headers that arrive.
+
+Select **DOI** in **Traffic source** to see referring domains and their share of DOI page views in the selected period and route group. Glance records this breakdown when both `source` and `referrer` are enabled. A missing external domain or a DOI resolver hostname counts as **Unknown origin**. The daily hostname limit still applies, and **Other domains** includes domains outside the displayed ranking. DOI views recorded before the breakdown was enabled appear as **Origin tracking unavailable**. The breakdown uses the existing aggregate tables and leaves the total page view count unchanged.
 
 **Traffic source** and **Referring domains** have dedicated reports with a period trend, ranked shares and the most viewed routes. Select a channel or domain in the ranking to filter the trend and route ranking. Each share uses all views with that dimension recorded in the selected period and group. The referring-domain count excludes the **Other domains** bucket. The traffic trend uses daily counts and groups them into weeks, months or years for longer periods. Route rankings use observations collected after per-route traffic recording began.
 
@@ -273,6 +277,16 @@ Glance reads the HTML document title on eligible page views and displays the lat
 Automatic extraction skips requests with query strings and routes with parameters whose concrete path Glance cannot record. Applications can set a verified public title via the request attribute `glance.page_title` to cover query-based navigation on eligible pages. Keep user input and personal data out of that attribute. Titles are plain text and limited to 200 characters. Set `GLANCE_PAGE_VIEW_TITLES=false` to stop recording titles, or add route names and wildcards to `page_view_title_exclude_routes` to skip title collection for routes with personalized titles.
 
 Before upgrading an active installation, stop the worker and disable title capture during the rollout. Apply migrations and restart the worker with the updated package before enabling title capture.
+
+### Countries and regions
+
+For a free database, use [MaxMind GeoLite2 Country](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/). Create a free MaxMind account and choose the binary Country database under [Download Files](https://support.maxmind.com/knowledge-base/articles/download-and-update-maxmind-databases#download-databases-through-the-account-portal). Extract `GeoLite2-Country.mmdb` and place it outside the public directory. The license key is for automated downloads and stays outside Glance. Set up [database updates](https://dev.maxmind.com/geoip/updating-databases/) and credit the data provider as required by the [GeoLite terms](https://www.maxmind.com/en/geolite/eula).
+
+Set `GLANCE_GEOIP_DATABASE` to the absolute path of a readable local MaxMind GeoIP2 or GeoLite2 Country `.mmdb` file. Glance reads the country from Laravel's client IP for each eligible page view. Configure Laravel's trusted proxies when running behind a reverse proxy or CDN. Glance persists only the country code or an unknown classification and makes no lookup requests to external services. Keep the database updated by replacing the file atomically. A missing database or an unresolved IP is counted as unknown. Leave the path empty to turn off geographic collection and hide the report.
+
+Open **Traffic → Countries** to see a world map colored by page views, a country ranking and a time series. Choose a country on the map or select a country or continent in the sidebar. The selection applies to **Countries** and **Page views**, including route-group and period comparisons. These reports use daily geographic aggregates. Browser reports, individual route details and hourly profiles do not have a geographic breakdown. Geographic statistics start when collection is enabled. No additional database migration is needed for an installation with the existing traffic dimensions tables.
+
+Map boundaries and continent membership come from [Natural Earth](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/), with smaller territories supplemented from its 1:50m data. The country ranking also includes locations without a visible shape.
 
 ### Custom page-view dimensions
 

@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
+use Piiizzzaaa\Glance\PageViews\DimensionTotals;
+use Piiizzzaaa\Glance\PageViews\Geography;
 use Piiizzzaaa\Glance\PageViews\PageViewDimensions;
 use Piiizzzaaa\Glance\PageViews\PageViewHours;
 use Piiizzzaaa\Glance\PageViews\PageViewStore;
@@ -22,6 +24,7 @@ final class PageViewsController
         PageViewStore $views,
         PageViewHours $hours,
         PageViewDimensions $dimensions,
+        DimensionTotals $dimensionTotals,
         CounterStore $counters,
         Router $router,
     ): View {
@@ -30,16 +33,18 @@ final class PageViewsController
 
         $groups = $routeGroups->patterns();
         $groupLabels = $routeGroups->labels($groups);
-        $filters = DashboardFilters::fromRequest($request, $groups);
-        $totals = $views->totalsByRoute($filters->from, $filters->through);
+        $filters = DashboardFilters::fromRequest($request, $groups, withGeography: true);
+        $countries = Geography::codes($filters->geography);
+        $totals = $views->totalsByRoute($filters->from, $filters->through, $countries);
         if ($totals !== null && $filters->group !== null) {
             $totals = array_filter($totals, fn (string $route): bool => RouteGroups::matchGroup($route, $groups) === $filters->group, ARRAY_FILTER_USE_KEY);
         }
 
         $routeNames = $filters->group === null ? null : array_keys($totals ?? []);
-        $firstRecorded = $views->firstRecordedDay();
+        $firstRecorded = $countries === null ? $views->firstRecordedDay()
+            : $dimensionTotals->firstRecordedDay(Geography::DIMENSION, byRoute: true);
         $comparison = $filters->coveredComparison($firstRecorded);
-        $previousTotals = $comparison === null ? null : $views->totalsByRoute(...$comparison);
+        $previousTotals = $comparison === null ? null : $views->totalsByRoute($comparison[0], $comparison[1], $countries);
         if ($previousTotals !== null && $filters->group !== null) {
             $previousTotals = array_filter($previousTotals, fn (string $route): bool => RouteGroups::matchGroup($route, $groups) === $filters->group, ARRAY_FILTER_USE_KEY);
         }
@@ -47,14 +52,14 @@ final class PageViewsController
         if ($firstDay->diffInDays($filters->through) > 366) {
             $firstDay = $firstDay->max($firstRecorded?->min($filters->through) ?? $filters->through);
         }
-        $days = $totals === null ? [] : $views->totalsByDay($firstDay, $filters->through, $routeNames);
-        $unit = DashboardPeriodChart::unit($filters);
+        $days = $totals === null ? [] : $views->totalsByDay($firstDay, $filters->through, $routeNames, $countries);
+        $unit = DashboardPeriodChart::unit($filters, hourly: $countries === null);
         $hourly = config('glance.hourly_enabled', true);
         $series = $totals === null ? [] : match ($unit) {
             'hour' => $this->hourBars($hours->forDay($filters->from, $routeNames)),
             default => DashboardPeriodChart::bars($firstDay, $filters->through, $unit, $days, $locale),
         };
-        $hourProfile = $unit === 'hour' ? [] : $this->hourBars($hours->averages($filters->from, $filters->through, $routeNames));
+        $hourProfile = $countries !== null || $unit === 'hour' ? [] : $this->hourBars($hours->averages($filters->from, $filters->through, $routeNames));
         $weekdayProfile = $this->weekdayBars($firstDay, $filters->through, $firstRecorded, $days, $locale);
 
         $topRoutes = [];
@@ -66,7 +71,7 @@ final class PageViewsController
                 'detail' => (string) $name,
                 'value' => $count,
                 'previous' => $previousTotals === null ? null : ($previousTotals[$name] ?? 0),
-                'url' => route('glance.routes', $filters->query() + ['q' => $name], absolute: false),
+                'url' => $countries === null ? route('glance.routes', $filters->query() + ['q' => $name], absolute: false) : null,
             ];
         }
         if ($filters->group === null) {
@@ -106,7 +111,7 @@ final class PageViewsController
             'series' => $series,
             'topRoutes' => $topRoutes,
             'groupBars' => $groupBars,
-            'hasHourlyProfile' => $unit !== 'hour' && ($hourly || $hourProfile !== []),
+            'hasHourlyProfile' => $countries === null && $unit !== 'hour' && ($hourly || $hourProfile !== []),
             'hourProfile' => $hourProfile,
             'weekdayProfile' => $weekdayProfile,
         ]);

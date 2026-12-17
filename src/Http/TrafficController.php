@@ -107,6 +107,8 @@ final class TrafficController
             'unit' => $unit,
             'series' => $days === [] ? [] : DashboardPeriodChart::bars($from, $filters->through, $unit, $days, $locale),
             'topRoutes' => $topRoutes,
+            'doiReferrers' => $dimension === 'source' && $selected === 'doi' && $report !== null
+                ? $totals->doiReferrers($filters->from, $filters->through, $routes) : null,
         ]);
     }
 

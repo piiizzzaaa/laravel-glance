@@ -9,6 +9,7 @@
         'device' => 'M5 3h14v18H5z M10 18h4',
         'referrer' => 'M13 5h6v6m0-6-9 9m9 0v5H5V5h5',
         'source' => 'M4 5h6v5H4z M14 14h6v5h-6z M7 10v6h7',
+        'geography' => 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0m0 0h18m-9-9c-5 5-5 13 0 18m0-18c5 5 5 13 0 18',
         'language' => 'M4 6h10M9 3v3m3 0c0 4-3 7-8 9m2-6c1 3 3 5 7 6m1 5 4-9 4 9m-6-3h4',
         'locale' => 'M3 5h18v14H3z M7 9h10M7 13h6m-6 3h3',
         'theme' => 'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z',

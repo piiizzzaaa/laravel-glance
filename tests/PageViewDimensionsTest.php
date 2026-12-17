@@ -67,6 +67,27 @@ final class PageViewDimensionsTest extends TestCase
         $this->assertSame([], $metrics->custom(['theme' => 'free-text'], client: true));
     }
 
+    public function test_doi_attribution_preserves_the_referring_domain_and_requires_a_doi_signal(): void
+    {
+        config(['glance.page_view_dimensions' => ['source', 'referrer']]);
+        $metrics = $this->app->make(PageViewDimensions::class);
+
+        foreach ([
+            ['', 'https://doi.org/10.58016/example', ['referrer' => 'doi.org', 'source' => 'doi']],
+            ['', 'https://dx.doi.org/', ['referrer' => 'dx.doi.org', 'source' => 'doi']],
+            ['?utm_source=DOI', 'https://journal.example/article', ['referrer' => 'journal.example', 'source' => 'doi']],
+            ['?utm_source=doi', '', ['source' => 'doi']],
+            ['?utm_source=newsletter', 'https://doi.org/', ['referrer' => 'doi.org', 'source' => 'campaign']],
+            ['', 'https://doi.org.example/', ['referrer' => 'doi.org.example', 'source' => 'referral']],
+            ['', 'https://journal.example/doi/10.58016/example', ['referrer' => 'journal.example', 'source' => 'referral']],
+            ['', '', ['source' => 'direct']],
+        ] as [$query, $referrer, $expected]) {
+            $request = Request::create('https://example.test/record/123'.$query, server: ['HTTP_REFERER' => $referrer]);
+
+            $this->assertSame($expected, $metrics->server($request));
+        }
+    }
+
     public function test_mixed_page_view_batches_are_retryable_and_the_report_filters_its_date_range(): void
     {
         config(['database.default' => 'testing']);
