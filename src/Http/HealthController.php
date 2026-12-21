@@ -5,7 +5,7 @@ namespace Piiizzzaaa\Glance\Http;
 use Composer\InstalledVersions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Piiizzzaaa\Glance\GlanceDatabase;
 use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
 use Piiizzzaaa\Glance\Counters\Retention;
@@ -22,7 +22,6 @@ final class HealthController
         PageViewDimensions $dimensions,
         CounterBuffer $buffer,
         CounterStore $counters,
-        Retention $retention,
     ): View {
         abort_unless(config('glance.preview_enabled'), 404);
         $locale->useRequest($request);
@@ -36,11 +35,10 @@ final class HealthController
             // Present the Redis error while keeping the other checks available.
         }
         try {
-            $connection = DB::connection();
+            $connection = GlanceDatabase::connection();
             $schema = $connection->getSchemaBuilder();
             $prefix = $connection->getTablePrefix();
-            $tables = array_keys($retention->expired());
-            $tables[] = 'glance_health';
+            $tables = Retention::tables();
             $tableSizes = array_intersect_key(
                 array_column($schema->getTables($schema->getCurrentSchemaName()), 'size', 'name'),
                 array_fill_keys(array_map(fn (string $table): string => $prefix.$table, $tables), true),

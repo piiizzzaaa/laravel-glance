@@ -3,6 +3,8 @@
 namespace Piiizzzaaa\Glance\Tests;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Http\Request;
 use Orchestra\Testbench\TestCase;
 use Piiizzzaaa\Glance\Counters\CounterBuffer;
@@ -50,6 +52,45 @@ final class PageViewHoursTest extends TestCase
         $this->assertNull($hours->forDay(CarbonImmutable::parse('2026-12-07'), null)[20]);
     }
 
+    public function test_day_reports_count_twenty_four_hour_buckets_across_midnight_with_the_same_filters(): void
+    {
+        config([
+            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'database.default' => 'testing',
+            'glance.route_groups' => ['catalog' => ['books.*']],
+        ]);
+        $this->withoutMiddleware([Authenticate::class, Authorize::class]);
+        $this->artisan('migrate')->assertSuccessful();
+        $this->travelTo(CarbonImmutable::parse('2026-12-09 02:35'));
+
+        app(CounterStore::class)->store(CounterBuffer::PAGE_VIEWS, 'rolling-hours', [
+            'hourly:["2026-12-07",3,"books.index"]' => 3,
+            'hourly:["2026-12-08",2,"books.index"]' => 4,
+            'hourly:["2026-12-08",3,"books.index"]' => 5,
+            'hourly:["2026-12-08",23,"books.index"]' => 6,
+            'hourly:["2026-12-09",2,"books.index"]' => 7,
+            'hourly:["2026-12-09",2,"home"]' => 500,
+            '2026-12-09|books.index' => 7,
+        ]);
+
+        foreach ([
+            ['/glance', 'pageViewsTotal', 'previousPageViewsTotal', 'trend'],
+            ['/glance/page-views', 'total', 'previousTotal', 'series'],
+        ] as [$path, $totalKey, $previousKey, $seriesKey]) {
+            $this->get($path.'?period=day&group=catalog&lang=de')
+                ->assertOk()
+                ->assertViewHas($totalKey, 18)
+                ->assertViewHas($previousKey, 7)
+                ->assertViewHas($seriesKey, fn (array $series): bool => count($series) === 24
+                    && $series[0]['label'] === '03:00'
+                    && $series[0]['value'] === 5
+                    && $series[23]['label'] === '02:00'
+                    && $series[23]['value'] === 7)
+                ->assertSee('Letzte 24 Stunden')
+                ->assertSee('08.12.2026 · 03:00 · 5');
+        }
+    }
+
     public function test_monthly_report_groups_by_calendar_week_and_compares_complete_weekdays(): void
     {
         config(['database.default' => 'testing']);
@@ -69,7 +110,7 @@ final class PageViewHoursTest extends TestCase
         $data = $view->getData();
 
         $this->assertSame('week', $data['unit']);
-        $this->assertSame([80, 10, 103], array_column($data['series'], 'value'));
+        $this->assertSame([0, 0, 80, 10, 103], array_column($data['series'], 'value'));
         $this->assertSame(['label' => 'Mon', 'value' => 7], $data['weekdayProfile'][0]);
         $this->assertSame(['label' => 'Sun', 'value' => 0], $data['weekdayProfile'][6]);
     }

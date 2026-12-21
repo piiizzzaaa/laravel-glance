@@ -1,4 +1,5 @@
 @php
+    $hourlyWindow = $hourlyWindow ?? false;
     $onRoutes = $currentPage === 'routes';
     $onLive = $currentPage === 'live';
     $onHealth = $currentPage === 'health';
@@ -107,9 +108,10 @@
                     {{ $locale->text('health_checked') }}
                     <time datetime="{{ $checkedAt->toIso8601String() }}">{{ $locale->date($checkedAt->toIso8601String(), 'L LT') }}</time>
                 @else
-                    <time datetime="{{ $filters->from->toDateString() }}">{{ $locale->date($filters->from->toDateString(), 'L') }}</time>
-                    @if (!$filters->from->isSameDay($filters->through))
-                        – <time datetime="{{ $filters->through->toDateString() }}">{{ $locale->date($filters->through->toDateString(), 'L') }}</time>
+                    @if ($hourlyWindow)
+                        {{ $locale->range(...$filters->displayedHourRange(), withTime: true) }}
+                    @else
+                        {{ $locale->range($filters->from, $filters->through) }}
                     @endif
                     @if ($dataUpdatedAt !== null)
                         <span class="topbar-freshness" title="{{ $locale->text('data_updated_at') }}">
@@ -200,6 +202,9 @@
                 @endif
                 @if ($showComparison && $filters->invalidComparison)
                     <p class="filter-range-error" role="status">{{ $locale->text('comparison_invalid') }}</p>
+                @endif
+                @if ($showComparison && $filters->period === 'day' && !$hourlyWindow)
+                    <p class="report-context">{{ $locale->text('daily_period_scope', ['date' => $locale->date($filters->through->toDateString(), 'L')]) }}</p>
                 @endif
                 @yield('content')
             </div>

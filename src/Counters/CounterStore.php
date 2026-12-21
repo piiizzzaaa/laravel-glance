@@ -5,8 +5,7 @@ namespace Piiizzzaaa\Glance\Counters;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class CounterStore
 {
@@ -22,7 +21,7 @@ final class CounterStore
             CounterBuffer::EVENTS => ['glance_events', 'glance_event_batches', 'name', 'occurrences'],
         };
 
-        $connection = DB::connection();
+        $connection = GlanceDatabase::connection();
 
         $connection->transaction(function () use ($connection, $scope, $table, $batches, $dimension, $counter, $id, $counts, $claimedAt): void {
             if ($claimedAt !== null && $claimedAt < $this->retention->receiptCutoff()) {
@@ -173,11 +172,11 @@ final class CounterStore
         $latest = null;
 
         foreach ($tables as $table) {
-            if (! Schema::hasColumn($table, 'processed_at')) {
+            if (! GlanceDatabase::schema()->hasColumn($table, 'processed_at')) {
                 continue;
             }
 
-            $timestamp = DB::table($table)->max('processed_at');
+            $timestamp = GlanceDatabase::connection()->table($table)->max('processed_at');
             if ($timestamp !== null && ($latest === null || (int) $timestamp > $latest)) {
                 $latest = (int) $timestamp;
             }
@@ -243,14 +242,14 @@ final class CounterStore
 
     public function firstRecordedEventDay(): ?CarbonImmutable
     {
-        $day = Schema::hasTable('glance_events') ? DB::table('glance_events')->min('day') : null;
+        $day = GlanceDatabase::schema()->hasTable('glance_events') ? GlanceDatabase::connection()->table('glance_events')->min('day') : null;
 
         return $day === null ? null : CarbonImmutable::parse($day);
     }
 
     private function eventQuery(CarbonImmutable $from, CarbonImmutable $through, array $names): ?Builder
     {
-        return Schema::hasTable('glance_events') ? DB::table('glance_events')
+        return GlanceDatabase::schema()->hasTable('glance_events') ? GlanceDatabase::connection()->table('glance_events')
             ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
             ->whereIn('name', $names) : null;
     }

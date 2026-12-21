@@ -13,6 +13,7 @@ use Piiizzzaaa\Glance\Events\EventMeasurements;
 use Piiizzzaaa\Glance\PageViews\DimensionTotals;
 use Piiizzzaaa\Glance\PageViews\PageViewDimensions;
 use Piiizzzaaa\Glance\PageViews\PageViewStore;
+use Piiizzzaaa\Glance\PageViews\PageViewHours;
 use Piiizzzaaa\Glance\PageViews\RouteGroups;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
@@ -22,6 +23,7 @@ final class PreviewController
     public function __invoke(
         Request $request,
         PageViewStore $pageViews,
+        PageViewHours $hours,
         CounterStore $counters,
         EventMeasurements $measurements,
         EventCatalog $events,
@@ -50,41 +52,44 @@ final class PreviewController
             $reportFrom = $reportFrom->max($firstDay->min($filters->through));
         }
 
-        $bucketFormat = $filters->bucketFormat();
-        $report = $pageViews->dailyReport($reportFrom, $filters->through, $groups);
-        $trend = [];
-        $groupReport = $report === null || $selectedGroup !== null ? null : array_fill_keys(array_keys($groups), 0);
+        $includesRoute = $selectedGroup === null ? null
+            : fn (string $route): bool => RouteGroups::matchGroup($route, $groups) === $selectedGroup;
+        $hourRange = config('glance.hourly_enabled', true) ? $filters->hourRange() : null;
+        $hourReport = $hourRange === null ? null : $hours->report($hourRange[0], $hourRange[1], $includesRoute);
+        $dailyRoutes = $pageViews->totalsByRoute($filters->from, $filters->through);
+        if ($includesRoute !== null && $dailyRoutes !== null) {
+            $dailyRoutes = array_filter($dailyRoutes, $includesRoute, ARRAY_FILTER_USE_KEY);
+        }
+        $routeTotals = $hourReport['totals'] ?? $dailyRoutes;
+        $groupReport = $routeTotals === null || $selectedGroup !== null ? null : array_fill_keys(array_keys($groups), 0);
         $ungrouped = 0;
-
-        foreach ($report ?? [] as $date => $counts) {
-            $bucket = match ($bucketFormat) {
-                'Y' => substr($date, 0, 4).'-01-01',
-                'Y-m' => substr($date, 0, 7).'-01',
-                default => $date,
-            };
-            $views = $selectedGroup === null ? $counts['total'] : $counts['groups'][$selectedGroup];
-            $trend[$bucket] = ($trend[$bucket] ?? 0) + $views;
-
-            if ($groupReport !== null) {
-                foreach ($counts['groups'] as $name => $count) {
-                    $groupReport[$name] += $count;
+        if ($groupReport !== null) {
+            foreach ($routeTotals as $name => $count) {
+                $group = RouteGroups::matchGroup((string) $name, $groups);
+                if ($group === null) {
+                    $ungrouped += $count;
+                } else {
+                    $groupReport[$group] += $count;
                 }
-
-                $ungrouped += $counts['ungrouped'];
             }
         }
 
-        $routeTotals = $report === null ? [] : ($pageViews->totalsByRoute($filters->from, $filters->through) ?? []);
-
-        if ($selectedGroup !== null) {
-            $routeTotals = array_filter(
-                $routeTotals,
-                fn ($route): bool => RouteGroups::matchGroup((string) $route, $groups) === $selectedGroup,
-                ARRAY_FILTER_USE_KEY,
-            );
-        }
+        $unit = $hourReport === null ? DashboardPeriodChart::unit($filters, hourly: false) : 'hour';
+        $trend = match (true) {
+            $hourReport !== null => DashboardPeriodChart::hours($hourReport['counts'], $locale),
+            $routeTotals === null => [],
+            default => DashboardPeriodChart::bars($reportFrom, $filters->through, $unit, $pageViews->totalsByDay(
+                $reportFrom, $filters->through, $selectedGroup === null ? null : array_keys($dailyRoutes ?? []),
+            ), $locale),
+        };
         $comparison = $filters->coveredComparison($firstRecorded);
-        $previousRoutes = $comparison === null ? null : $pageViews->totalsByRoute(...$comparison);
+        if ($hourReport !== null && $filters->customComparison === null) {
+            [$from, $through] = $filters->hourComparison();
+            $previousRoutes = in_array(null, $hourReport['counts'], true) ? null
+                : ($hours->report($from, $through, $includesRoute, requireCoverage: true)['totals'] ?? null);
+        } else {
+            $previousRoutes = $comparison === null ? null : $pageViews->totalsByRoute(...$comparison);
+        }
         $previousGroups = [];
         foreach ($previousRoutes ?? [] as $name => $count) {
             $group = RouteGroups::matchGroup((string) $name, $groups) ?? '';
@@ -93,7 +98,7 @@ final class PreviewController
 
         $topRoutes = [];
 
-        foreach (array_slice($routeTotals, 0, 5, true) as $name => $views) {
+        foreach (array_slice($routeTotals ?? [], 0, 5, true) as $name => $views) {
             $path = $router->getRoutes()->getByName((string) $name)?->uri();
             $topRoutes[] = [
                 'name' => $name,
@@ -109,7 +114,7 @@ final class PreviewController
             'liveEnabled' => CounterBuffer::liveEnabled(),
             'filters' => $filters,
             'dataUpdatedAt' => $counters->latestProcessedAt($eventLabels !== []),
-            'pageViewsTotal' => $report === null ? null : array_sum($trend),
+            'pageViewsTotal' => $routeTotals === null ? null : array_sum($routeTotals),
             'previousPageViewsTotal' => $previousRoutes === null ? null : ($selectedGroup === null
                 ? array_sum($previousRoutes) : ($previousGroups[$selectedGroup] ?? 0)),
             'previousGroups' => $previousRoutes === null ? null : $previousGroups,
@@ -117,17 +122,14 @@ final class PreviewController
             'ungrouped' => $ungrouped,
             'groupLabels' => $routeGroups->labels($groups),
             'trend' => $trend,
-            'trendLabelFormat' => match ($bucketFormat) {
-                'Y' => 'YYYY',
-                'Y-m' => 'MMM',
-                default => 'D MMM',
-            },
-            'trendMax' => max([1, ...array_values($trend)]),
+            'unit' => $unit,
+            'hourlyWindow' => $hourReport !== null,
+            'partialHourlyWindow' => $hourReport !== null && in_array(null, $hourReport['counts'], true),
             'topRoutes' => $topRoutes,
             'dimensionLabels' => $dimensionLabels,
             'customDimensions' => $customDimensions,
             'dimensionReport' => $dimensionNames === [] ? [] : $dimensionTotals->between(
-                $filters->from, $filters->through, $dimensionNames, $selectedGroup === null ? null : array_keys($routeTotals),
+                $filters->from, $filters->through, $dimensionNames, $selectedGroup === null ? null : array_keys($dailyRoutes ?? []),
             ),
             'eventLabels' => $eventLabels,
             'eventCounts' => $eventLabels === [] ? null : $counters->eventsBetween($filters->from, $filters->through, array_keys($eventLabels)),

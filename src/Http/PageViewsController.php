@@ -35,31 +35,42 @@ final class PageViewsController
         $groupLabels = $routeGroups->labels($groups);
         $filters = DashboardFilters::fromRequest($request, $groups, withGeography: true);
         $countries = Geography::codes($filters->geography);
-        $totals = $views->totalsByRoute($filters->from, $filters->through, $countries);
-        if ($totals !== null && $filters->group !== null) {
-            $totals = array_filter($totals, fn (string $route): bool => RouteGroups::matchGroup($route, $groups) === $filters->group, ARRAY_FILTER_USE_KEY);
+        $includesRoute = $filters->group === null ? null
+            : fn (string $route): bool => RouteGroups::matchGroup($route, $groups) === $filters->group;
+        $hourRange = $countries === null && config('glance.hourly_enabled', true) ? $filters->hourRange() : null;
+        $hourReport = $hourRange === null ? null : $hours->report($hourRange[0], $hourRange[1], $includesRoute);
+        $totals = $hourReport['totals'] ?? $views->totalsByRoute($filters->from, $filters->through, $countries);
+        if ($totals !== null && $includesRoute !== null && $hourReport === null) {
+            $totals = array_filter($totals, $includesRoute, ARRAY_FILTER_USE_KEY);
         }
 
         $routeNames = $filters->group === null ? null : array_keys($totals ?? []);
         $firstRecorded = $countries === null ? $views->firstRecordedDay()
             : $dimensionTotals->firstRecordedDay(Geography::DIMENSION, byRoute: true);
         $comparison = $filters->coveredComparison($firstRecorded);
-        $previousTotals = $comparison === null ? null : $views->totalsByRoute($comparison[0], $comparison[1], $countries);
-        if ($previousTotals !== null && $filters->group !== null) {
-            $previousTotals = array_filter($previousTotals, fn (string $route): bool => RouteGroups::matchGroup($route, $groups) === $filters->group, ARRAY_FILTER_USE_KEY);
+        if ($hourReport !== null && $filters->customComparison === null) {
+            [$from, $through] = $filters->hourComparison();
+            $previousTotals = in_array(null, $hourReport['counts'], true) ? null
+                : ($hours->report($from, $through, $includesRoute, requireCoverage: true)['totals'] ?? null);
+        } else {
+            $previousTotals = $comparison === null ? null : $views->totalsByRoute($comparison[0], $comparison[1], $countries);
+            if ($previousTotals !== null && $includesRoute !== null) {
+                $previousTotals = array_filter($previousTotals, $includesRoute, ARRAY_FILTER_USE_KEY);
+            }
         }
         $firstDay = $filters->from;
         if ($firstDay->diffInDays($filters->through) > 366) {
             $firstDay = $firstDay->max($firstRecorded?->min($filters->through) ?? $filters->through);
         }
-        $days = $totals === null ? [] : $views->totalsByDay($firstDay, $filters->through, $routeNames, $countries);
-        $unit = DashboardPeriodChart::unit($filters, hourly: $countries === null);
+        $days = $totals === null || $hourReport !== null ? [] : $views->totalsByDay($firstDay, $filters->through, $routeNames, $countries);
+        $unit = $hourReport !== null ? 'hour' : DashboardPeriodChart::unit($filters, hourly: $countries === null && $filters->period !== 'day');
         $hourly = config('glance.hourly_enabled', true);
         $series = $totals === null ? [] : match ($unit) {
-            'hour' => $this->hourBars($hours->forDay($filters->from, $routeNames)),
+            'hour' => $hourReport === null ? $this->hourBars($hours->forDay($filters->from, $routeNames))
+                : DashboardPeriodChart::hours($hourReport['counts'], $locale),
             default => DashboardPeriodChart::bars($firstDay, $filters->through, $unit, $days, $locale),
         };
-        $hourProfile = $countries !== null || $unit === 'hour' ? [] : $this->hourBars($hours->averages($filters->from, $filters->through, $routeNames));
+        $hourProfile = $countries !== null || $filters->period === 'day' || $unit === 'hour' ? [] : $this->hourBars($hours->averages($filters->from, $filters->through, $routeNames));
         $weekdayProfile = $this->weekdayBars($firstDay, $filters->through, $firstRecorded, $days, $locale);
 
         $topRoutes = [];
@@ -108,10 +119,12 @@ final class PageViewsController
             'total' => $totals === null ? null : array_sum($totals),
             'previousTotal' => $previousTotals === null ? null : array_sum($previousTotals),
             'unit' => $unit,
+            'hourlyWindow' => $hourReport !== null,
+            'partialHourlyWindow' => $hourReport !== null && in_array(null, $hourReport['counts'], true),
             'series' => $series,
             'topRoutes' => $topRoutes,
             'groupBars' => $groupBars,
-            'hasHourlyProfile' => $countries === null && $unit !== 'hour' && ($hourly || $hourProfile !== []),
+            'hasHourlyProfile' => $countries === null && $filters->period !== 'day' && $unit !== 'hour' && ($hourly || $hourProfile !== []),
             'hourProfile' => $hourProfile,
             'weekdayProfile' => $weekdayProfile,
         ]);

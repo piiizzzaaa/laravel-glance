@@ -6,8 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class PageViewQueryParameters
 {
@@ -53,11 +52,11 @@ final class PageViewQueryParameters
         $rules = array_intersect_key(config('glance.page_view_query_parameters', []), array_fill_keys($routeNames, true));
         $rules = array_filter($rules);
 
-        if ($rules === [] || ! Schema::hasTable('glance_page_view_query_values')) {
+        if ($rules === [] || ! GlanceDatabase::schema()->hasTable('glance_page_view_query_values')) {
             return [];
         }
 
-        $query = DB::table('glance_page_view_query_values')
+        $query = GlanceDatabase::connection()->table('glance_page_view_query_values')
             ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
             ->where(function (Builder $query) use ($rules): void {
                 foreach ($rules as $route => $parameters) {

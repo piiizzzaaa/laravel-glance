@@ -25,7 +25,7 @@
         <div class="period-step">
             @foreach ([-1 => 'previous_period', 1 => 'next_period'] as $step => $label)
                 @if ($step === 1)
-                    <span>{{ $locale->date($filters->from->toDateString(), 'L') }}@if ($filters->from != $filters->through) – {{ $locale->date($filters->through->toDateString(), 'L') }}@endif</span>
+                    <span>{{ $hourlyWindow ? $locale->range(...$filters->displayedHourRange(), withTime: true) : $locale->range($filters->from, $filters->through) }}</span>
                 @endif
                 @if ($query = $filters->adjacent($step))
                     <a data-filter-link href="{{ route($pageRoute, $filterContext + $query) }}" aria-label="{{ $locale->text($label) }}">{{ $step === -1 ? '‹' : '›' }}</a>
@@ -42,7 +42,7 @@
             @php($maximumDate = now()->toDateString())
             <div class="filter-dates">
                 <label>{{ $locale->text('range_from') }}
-                    <input type="date" name="from" value="{{ $filters->from->toDateString() }}" min="1000-01-01" max="{{ $maximumDate }}" required>
+                    <input type="date" name="from" value="{{ ($hourlyWindow ? $filters->hourRange()[0] : $filters->from)->toDateString() }}" min="1000-01-01" max="{{ $maximumDate }}" required>
                 </label>
                 <label>{{ $locale->text('range_to') }}
                     <input type="date" name="to" value="{{ $filters->through->toDateString() }}" min="1000-01-01" max="{{ $maximumDate }}" required>

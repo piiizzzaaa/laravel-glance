@@ -4,10 +4,9 @@ namespace Piiizzzaaa\Glance\PageViews;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class PageViewTitles
 {
@@ -78,7 +77,7 @@ final class PageViewTitles
      */
     public function forPaths(array $routes, array $paths, string $locale): array
     {
-        if ($routes === [] || $paths === [] || ! Schema::hasTable('glance_page_titles')) {
+        if ($routes === [] || $paths === [] || ! GlanceDatabase::schema()->hasTable('glance_page_titles')) {
             return [];
         }
 
@@ -87,7 +86,7 @@ final class PageViewTitles
         $locale = $this->normalizeLocale($locale);
         $fallback = $this->normalizeLocale(config('app.fallback_locale', 'en'));
 
-        $rows = DB::table('glance_page_titles')->whereIn('route', $routes)->whereIn('path', $paths)
+        $rows = GlanceDatabase::connection()->table('glance_page_titles')->whereIn('route', $routes)->whereIn('path', $paths)
             ->orderByDesc('observed_at')->orderBy('locale')->get();
 
         foreach ($rows as $row) {

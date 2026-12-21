@@ -4,8 +4,7 @@ namespace Piiizzzaaa\Glance\PageViews;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class DimensionTotals
 {
@@ -53,7 +52,7 @@ final class DimensionTotals
         }
 
         $totals = (clone $observations)->selectRaw('value, SUM(views) AS total')->groupBy('value');
-        $summary = DB::query()->fromSub($totals, 'value_totals')->selectRaw(
+        $summary = GlanceDatabase::connection()->query()->fromSub($totals, 'value_totals')->selectRaw(
             'SUM(total) AS views, COUNT(CASE WHEN value <> ? THEN 1 END) AS named_values',
             ['other'],
         )->first();
@@ -80,7 +79,7 @@ final class DimensionTotals
     public function firstRecordedDay(string $dimension, bool $byRoute): ?CarbonImmutable
     {
         $table = $byRoute ? 'glance_page_view_route_dimensions' : 'glance_page_view_dimensions';
-        $day = Schema::hasTable($table) ? DB::table($table)->where('dimension', $dimension)->min('day') : null;
+        $day = GlanceDatabase::schema()->hasTable($table) ? GlanceDatabase::connection()->table($table)->where('dimension', $dimension)->min('day') : null;
 
         return $day === null ? null : CarbonImmutable::parse($day);
     }
@@ -146,11 +145,11 @@ final class DimensionTotals
     private function observations(CarbonImmutable $from, CarbonImmutable $through, array $dimensions, ?array $routes, bool $byRoute = false): ?Builder
     {
         $table = $byRoute || $routes !== null ? 'glance_page_view_route_dimensions' : 'glance_page_view_dimensions';
-        if (! Schema::hasTable($table)) {
+        if (! GlanceDatabase::schema()->hasTable($table)) {
             return null;
         }
 
-        return DB::table($table)
+        return GlanceDatabase::connection()->table($table)
             ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
             ->whereIn('dimension', $dimensions)
             ->when($routes !== null, fn (Builder $query) => $query->whereIn('route', $routes));

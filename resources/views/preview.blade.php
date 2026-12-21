@@ -11,14 +11,20 @@
             </section>
         @endif
         <section aria-labelledby="page-views">
-            <h2 id="page-views">{{ $locale->text('page_views') }}</h2>
+            <h2 class="report-heading" id="page-views">
+                @include('glance::partials.report-icon', ['name' => 'views'])
+                {{ $locale->text('page_views') }}
+            </h2>
             <p class="metric">
                 {{ $pageViewsTotal === null ? $locale->text('awaiting_migration') : $locale->number($pageViewsTotal) }}
                 @include('glance::partials.metric-trend', ['current' => $pageViewsTotal, 'previous' => $previousPageViewsTotal])
             </p>
             @include('glance::partials.custom-comparison-total', ['current' => $pageViewsTotal, 'previous' => $previousPageViewsTotal])
-            <p class="report-scope">{{ $locale->date($filters->from->toDateString(), 'L') }}@if ($filters->from != $filters->through) – {{ $locale->date($filters->through->toDateString(), 'L') }}@endif
+            <p class="report-scope">{{ $hourlyWindow ? $locale->range(...$filters->displayedHourRange(), withTime: true) : $locale->range($filters->from, $filters->through) }}
                 @if ($filters->group !== null) · {{ $locale->label($groupLabels[$filters->group]) }} @endif</p>
+            @if ($partialHourlyWindow)
+                <p class="report-scope">{{ $locale->text('partial_hourly_data') }}</p>
+            @endif
         </section>
     </div>
     @if ($liveEnabled)
@@ -26,23 +32,20 @@
     @endif
     @if ($trend !== [])
         <section aria-labelledby="page-views-trend">
-            <h2 id="page-views-trend">{{ $locale->text('page_views_trend') }}</h2>
-            @php($dense = count($trend) > 14)
-            <ul class="trend @if ($dense) trend--dense @endif" style="--trend-columns: {{ count($trend) }}">
-                @foreach ($trend as $date => $views)
-                    @php($label = $locale->date($date, $trendLabelFormat === 'YYYY' ? 'YYYY' : $trendLabelFormat.' YYYY'))
-                    <li title="{{ $label }} · {{ $locale->number($views) }}">
-                        <div class="trend-column">
-                            <span @class(['sr-only' => $dense])>{{ $locale->number($views) }}</span>
-                            <span class="trend-bar" aria-hidden="true" style="--bar-height: {{ 7 * $views / $trendMax }}rem"></span>
-                        </div>
-                        <time datetime="{{ $date }}" @class(['sr-only' => $dense && !$loop->first && !$loop->last && $loop->index % 7 !== 0])>{{ $locale->date($date, $trendLabelFormat) }}</time>
-                    </li>
-                @endforeach
-            </ul>
+            <div class="trend-header">
+                <h2 class="report-heading" id="page-views-trend">
+                    @include('glance::partials.report-icon', ['name' => 'trend'])
+                    {{ $locale->text('page_views_trend') }}
+                </h2>
+                <span class="report-context">{{ $locale->text('chart_unit_'.$unit) }}</span>
+            </div>
+            @include('glance::partials.column-chart', ['bars' => $trend, 'precision' => 0])
         </section>
         <section aria-labelledby="top-routes">
-            <h2 id="top-routes">{{ $locale->text('top_pages') }}</h2>
+            <h2 class="report-heading" id="top-routes">
+                @include('glance::partials.report-icon', ['name' => 'routes'])
+                {{ $locale->text('top_pages') }}
+            </h2>
             @if ($topRoutes === [])
                 <p>{{ $locale->text('no_route_views') }}</p>
             @else
@@ -66,7 +69,10 @@
     @endif
     @if ($groupReport !== null)
         <section aria-labelledby="route-groups">
-            <h2 id="route-groups">{{ $locale->text('page_views_by_group') }}</h2>
+            <h2 class="report-heading" id="route-groups">
+                @include('glance::partials.report-icon', ['name' => 'routes'])
+                {{ $locale->text('page_views_by_group') }}
+            </h2>
             <dl>
                 @foreach ($groupReport as $group => $views)
                     <div>
@@ -89,7 +95,13 @@
     @endif
     @if ($dimensionLabels !== [])
         <section aria-labelledby="traffic-breakdown">
-            <h2 id="traffic-breakdown">{{ $locale->text('traffic') }}</h2>
+            <h2 class="report-heading" id="traffic-breakdown">
+                @include('glance::partials.report-icon', ['name' => 'source'])
+                {{ $locale->text('traffic') }}
+            </h2>
+            @if ($hourlyWindow)
+                <p class="report-scope">{{ $locale->text('daily_period_scope', ['date' => $locale->date($filters->through->toDateString(), 'L')]) }}</p>
+            @endif
             @if ($filters->group !== null)
                 <p class="report-scope">{{ $locale->text('group_dimension_scope') }}</p>
             @endif
@@ -125,7 +137,13 @@
     @endif
     @if ($eventLabels !== [])
         <section aria-labelledby="custom-events">
-            <h2 id="custom-events">{{ $locale->text('events') }}</h2>
+            <h2 class="report-heading" id="custom-events">
+                @include('glance::partials.report-icon', ['name' => 'events'])
+                {{ $locale->text('events') }}
+            </h2>
+            @if ($hourlyWindow)
+                <p class="report-scope">{{ $locale->text('daily_period_scope', ['date' => $locale->date($filters->through->toDateString(), 'L')]) }}</p>
+            @endif
             @if ($filters->group !== null)
                 <p class="report-scope">{{ $locale->text('all_routes') }}</p>
             @endif
@@ -137,7 +155,7 @@
                         <div>
                             <dt>{{ $locale->label($label) }}</dt>
                             <dd>{{ $locale->number($eventCounts[$name]) }}
-                                @include('glance::partials.metric-trend', ['current' => $eventCounts[$name], 'previous' => $previousEventCounts[$name] ?? null])
+                                @include('glance::partials.metric-trend', ['current' => $eventCounts[$name], 'previous' => $previousEventCounts[$name] ?? null, 'hourlyWindow' => false])
                             </dd>
                         </div>
                     @endforeach
@@ -147,7 +165,13 @@
     @endif
     @if ($eventMeasurements === null || $eventMeasurements !== [])
         <section aria-labelledby="event-measurements">
-            <h2 id="event-measurements">{{ $locale->text('event_measurements_heading') }}</h2>
+            <h2 class="report-heading" id="event-measurements">
+                @include('glance::partials.report-icon', ['name' => 'measurements'])
+                {{ $locale->text('event_measurements_heading') }}
+            </h2>
+            @if ($hourlyWindow)
+                <p class="report-scope">{{ $locale->text('daily_period_scope', ['date' => $locale->date($filters->through->toDateString(), 'L')]) }}</p>
+            @endif
             @if ($filters->group !== null)
                 <p class="report-scope">{{ $locale->text('all_routes') }}</p>
             @endif
@@ -159,7 +183,10 @@
         </section>
     @endif
     <section aria-labelledby="status">
-        <h2 id="status">{{ $locale->text('integration_status') }}</h2>
+        <h2 class="report-heading" id="status">
+                @include('glance::partials.report-icon', ['name' => 'health'])
+                {{ $locale->text('integration_status') }}
+            </h2>
         <dl>
             <div>
                 <dt>{{ $locale->text('laravel_package') }}</dt>

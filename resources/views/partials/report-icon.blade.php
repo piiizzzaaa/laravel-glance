@@ -3,6 +3,8 @@
         'overview' => 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
         'live' => 'M3 12h4l3-7 4 14 3-7h4',
         'views' => 'M4 20V4m0 16h16M8 16v-3m5 3V9m5 7V6',
+        'trend' => 'M4 20V4m0 16h16M8 15l4-4 3 2 5-6',
+        'measurements' => 'M4 16 16 4l4 4L8 20zm8-8 2 2m-5 1 2 2m-5 1 2 2',
         'routes' => 'M4 5h5v5H4z M15 14h5v5h-5z M9 7h6a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6',
         'browser' => 'M4 5h16v14H4z M4 9h16 M7 7h1m2 0h1',
         'os' => 'M3 5h18v12H3z M12 17v4 M8 21h8',

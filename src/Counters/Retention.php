@@ -4,7 +4,7 @@ namespace Piiizzzaaa\Glance\Counters;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class Retention
 {
@@ -19,6 +19,14 @@ final class Retention
         'glance_events',
         'glance_event_measurements',
     ];
+
+    private const BATCH_TABLES = ['glance_page_view_batches', 'glance_event_batches'];
+
+    /** @return list<string> */
+    public static function tables(): array
+    {
+        return [...self::DAILY_TABLES, 'glance_page_titles', ...self::BATCH_TABLES, 'glance_health'];
+    }
 
     public function firstDay(): CarbonImmutable
     {
@@ -37,13 +45,13 @@ final class Retention
         $queries = [];
 
         foreach (self::DAILY_TABLES as $table) {
-            $queries[$table] = DB::table($table)->where('day', '<', $day->toDateString());
+            $queries[$table] = GlanceDatabase::connection()->table($table)->where('day', '<', $day->toDateString());
         }
 
-        $queries['glance_page_titles'] = DB::table('glance_page_titles')->where('observed_at', '<', $day->getTimestampMs());
+        $queries['glance_page_titles'] = GlanceDatabase::connection()->table('glance_page_titles')->where('observed_at', '<', $day->getTimestampMs());
 
-        foreach (['glance_page_view_batches', 'glance_event_batches'] as $table) {
-            $queries[$table] = DB::table($table)->where('claimed_at', '<', $this->receiptCutoff());
+        foreach (self::BATCH_TABLES as $table) {
+            $queries[$table] = GlanceDatabase::connection()->table($table)->where('claimed_at', '<', $this->receiptCutoff());
         }
 
         return $queries;

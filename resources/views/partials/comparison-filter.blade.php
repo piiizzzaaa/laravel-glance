@@ -1,6 +1,7 @@
 @php
     $baseQuery = array_diff_key($filters->query(), array_fill_keys(['compare_from', 'compare_to'], true));
-    $comparison = $filters->comparison();
+    $hourlyComparison = ($hourlyWindow ?? false) && $filters->customComparison === null;
+    $comparison = $hourlyComparison ? $filters->hourComparison() : $filters->comparison();
 @endphp
 <details class="filter-section comparison-filter" @if ($filters->customComparison !== null || $filters->invalidComparison) open @endif>
     <summary>{{ $locale->text('comparison_period') }}</summary>

@@ -19,7 +19,7 @@
         @endif
         @if ($series !== [])
             @include('glance::partials.column-chart', ['bars' => $series, 'precision' => 0])
-            @if ($unit === 'hour' && $total !== array_sum(array_column($series, 'value')))
+            @if ($partialHourlyWindow || ($unit === 'hour' && $total !== array_sum(array_column($series, 'value'))))
                 <p class="report-context">{{ $locale->text('partial_hourly_data') }}</p>
             @endif
         @elseif ($total === null)

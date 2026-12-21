@@ -9,6 +9,7 @@ use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
 use Piiizzzaaa\Glance\Counters\WorkerTelemetry;
 use Throwable;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class WorkCommand extends Command
 {
@@ -31,7 +32,7 @@ final class WorkCommand extends Command
                             $store->store($scope, $batch['id'], $batch['counts'], $batch['claimedAt']);
                         } catch (Throwable $exception) {
                             // A failed commit can leave an open SQLite transaction on this worker's connection.
-                            DB::purge();
+                            DB::purge(GlanceDatabase::connectionName());
 
                             throw $exception;
                         }

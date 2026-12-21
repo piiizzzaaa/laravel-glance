@@ -6,8 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class PageViewTargets
 {
@@ -43,7 +42,7 @@ final class PageViewTargets
      */
     public function between(CarbonImmutable $from, CarbonImmutable $through, string $search = '', ?array $routeNames = null): array
     {
-        if ($routeNames === [] || ! Schema::hasTable('glance_page_view_targets')) {
+        if ($routeNames === [] || ! GlanceDatabase::schema()->hasTable('glance_page_view_targets')) {
             return [];
         }
 
@@ -64,13 +63,13 @@ final class PageViewTargets
      */
     public function forTree(CarbonImmutable $from, CarbonImmutable $through, string $search, array $routeNames, array $matchingRoutes): array
     {
-        if ($routeNames === [] || ! Schema::hasTable('glance_page_view_targets')) {
+        if ($routeNames === [] || ! GlanceDatabase::schema()->hasTable('glance_page_view_targets')) {
             return [];
         }
 
         $totals = $this->totals($from, $through, $search, $routeNames, $matchingRoutes);
 
-        return DB::query()->fromSub($totals, 'target_totals')
+        return GlanceDatabase::connection()->query()->fromSub($totals, 'target_totals')
             ->orderByDesc('total')
             ->orderBy('path')
             ->groupLimit(self::REPORT_LIMIT + 1, 'route')
@@ -87,7 +86,7 @@ final class PageViewTargets
 
     private function totals(CarbonImmutable $from, CarbonImmutable $through, string $search, ?array $routeNames, array $matchingRoutes = []): Builder
     {
-        $query = DB::table('glance_page_view_targets')
+        $query = GlanceDatabase::connection()->table('glance_page_view_targets')
             ->whereBetween('day', [$from->toDateString(), $through->toDateString()]);
 
         if ($routeNames !== null) {

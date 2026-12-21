@@ -25,13 +25,32 @@ Add the Glance GitHub repository to the host application's Composer configuratio
 
 ```sh
 composer config repositories.glance vcs https://github.com/piiizzzaaa/laravel-glance.git
-composer require piiizzzaaa/laravel-glance:0.5.0
+composer require piiizzzaaa/laravel-glance:0.6.0
 php artisan glance:install
 ```
 
 Commit the host application's `composer.json` and `composer.lock`. Production installs from that lock file with `composer install --no-dev --optimize-autoloader`. Keep local path repositories in development checkouts with their own lock files. A lock file generated with a path repository requires that checkout on the installation host.
 
 Configure the host application's Redis connection and `viewGlance` gate before enabling Glance. Run `php artisan migrate --force` during deployment, then enable `GLANCE_ENABLED` and `GLANCE_PREVIEW_ENABLED` and refresh the host application's cached configuration. Run `php artisan glance:work --watch` under the application's process manager.
+
+### Separate analytics database
+
+Define a Laravel database connection in the host application's `config/database.php` and set `GLANCE_DB_CONNECTION` to its name. With an empty setting, Glance uses the application's default connection and the regular Laravel migrations. With a separate connection, run `php artisan glance:migrate --force` on installation and during upgrades to run just the Glance migrations. The worker, reports, Health and `glance:prune` use the selected connection.
+
+#### Move an existing SQLite installation
+
+Define the target connection with a new, writable SQLite path. Digitalisate uses the connection name `glance`, with the path defaulting to `database/glance.sqlite` and configurable through `GLANCE_DB_DATABASE`. Refresh Laravel's configuration cache to register the new connection. Keep the current Glance connection selected during preparation.
+
+Before copying, back up the source database and stop the Glance worker and any scheduled commands that write Glance statistics, including prune. Leave the Redis buffer in place. From the Laravel application directory run the following, adjusting `sqlite` to the actual name of the source connection.
+
+```bash
+php artisan glance:migrate --database=glance --force
+php artisan glance:copy-sqlite --from=sqlite --to=glance
+```
+
+The migration command can create the SQLite file if its parent directory exists and is writable. The copy transfers the Glance tables, including the batch receipts and prune status, into the initialized database. It verifies row counts in the same transaction. Both connections must point to separate SQLite files with matching Glance schemas and without table prefixes. The destination Glance tables must be empty. A failed copy rolls back all inserted rows.
+
+After confirming the reported row counts, set `GLANCE_DB_CONNECTION=glance` in the host application's `.env`. Run `php artisan config:cache`, restart the worker and any long-running Laravel web processes, and resume the Glance schedule. Check historical totals and fresh worker activity in Glance. Keep the source database as a backup. If you switch back after the new worker has processed batches, reconcile the aggregates and receipts created since the switch before resuming the old connection.
 
 ## Custom events
 
@@ -196,9 +215,11 @@ Define reporting groups under `route_groups` in the host application's `config/g
 
 Each group lists exact route names or wildcard patterns. The first matching group gets the count. Routes without a match appear under **Ungrouped routes** once they have views. Group definitions are applied when the dashboard is rendered, including to previously stored counts.
 
-The sidebar selects a calendar day, week (Monday to Sunday), month, year or an inclusive custom range. Use the arrows to step between periods. Changes to custom dates and route search apply after a three-second pause. The overview chart, top pages, traffic breakdown, event measurements and route directory use the selected dates. Longer ranges use monthly or yearly chart buckets. Historical ranges are limited by the retained data.
+The sidebar offers the last 24 hourly buckets, 7, 30 or 365 calendar days, and an inclusive custom date range. Day windows include the current hour, and longer presets include the current day in the app's timezone. The arrows move through windows of the same length. Changes to custom dates and route search apply after a three-second pause.
 
-On **Overview**, **Page views**, **Events** and the traffic detail reports, arrows and signed percentages beside counts show how they changed relative to the comparison range. An increase from zero displays **New**. The percentages in traffic rankings still show each category's share of views in the primary range. The default comparison is the previous calendar day, week, month or year. An in-progress week, month or year uses the corresponding dates of the previous period up to the equivalent day. A custom range uses the preceding range of the same inclusive length. Comparisons use daily aggregates and retain the same route-group, event or traffic-category filters.
+**Overview** and **Page views** use hourly counts for the 24-hour window when they are available. Reports with daily aggregates, including events, traffic dimensions, geography and the route directory, show the selected end date in that view. Page views filtered by geography and historical page views without hourly counts also use the selected date.
+
+Trend arrows and signed percentages compare the visible counts with the preceding window of the same length. An increase from zero displays **New**. The percentages in traffic rankings show each category's share of views in the primary range. The comparison retains the same route-group, event or traffic-category filters.
 
 Open **Comparison period** in the sidebar to select a second date range independently, including a different length. The main count stays tied to the primary range and shows the second range's total underneath when the comparison is custom. Glance omits trend arrows if either range starts before the first retained data for that report.
 

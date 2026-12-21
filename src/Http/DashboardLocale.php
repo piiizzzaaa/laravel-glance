@@ -64,6 +64,17 @@ final class DashboardLocale
         return CarbonImmutable::parse($date)->locale($this->code())->isoFormat($format);
     }
 
+    public function range(CarbonImmutable $from, CarbonImmutable $through, bool $withTime = false): string
+    {
+        if ($withTime) {
+            return $this->date($from->toIso8601String(), 'L LT').' – '.$this->date($through->toIso8601String(), 'L LT');
+        }
+
+        $start = $this->date($from->toDateString(), 'L');
+
+        return $from->isSameDay($through) ? $start : $start.' – '.$this->date($through->toDateString(), 'L');
+    }
+
     /**
      * @param  array<string, string>  $customLabels
      */

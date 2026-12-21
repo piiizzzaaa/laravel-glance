@@ -3,9 +3,8 @@
 namespace Piiizzzaaa\Glance\Console;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Piiizzzaaa\Glance\Counters\Retention;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class PruneCommand extends Command
 {
@@ -22,8 +21,8 @@ final class PruneCommand extends Command
             $rows[] = [$table, $dryRun ? $query->count() : $query->delete()];
         }
 
-        if (! $dryRun && Schema::hasTable('glance_health')) {
-            DB::table('glance_health')->upsert([[
+        if (! $dryRun && GlanceDatabase::schema()->hasTable('glance_health')) {
+            GlanceDatabase::connection()->table('glance_health')->upsert([[
                 'name' => 'prune',
                 'completed_at' => now()->timestamp,
                 'deleted_rows' => array_sum(array_column($rows, 1)),

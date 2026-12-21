@@ -4,6 +4,7 @@
 
     const total = widget.querySelector('[data-live-total]');
     const chart = widget.querySelector('[data-live-chart]');
+    const chartScale = widget.querySelector('[data-live-chart-scale]');
     const status = widget.querySelector('[data-live-status]');
     const ticker = widget.querySelector('[data-live-ticker]');
     const empty = widget.querySelector('[data-live-empty]');
@@ -112,10 +113,12 @@
 
             const highest = Math.max(1, ...snapshot.buckets);
             bars.forEach((bar, index) => {
+                bar.title = `−${59 - index} s · ${number.format(snapshot.buckets[index])}`;
                 bar.style.height = `${100 * snapshot.buckets[index] / highest}%`;
             });
             total.textContent = number.format(snapshot.total);
             chart.hidden = false;
+            chartScale.hidden = false;
             status.hidden = true;
             if (ticker) {
                 averageResponse.textContent = responseLabel(snapshot.averageResponseMs);
@@ -135,6 +138,7 @@
             delay = 10000;
             total.textContent = '—';
             chart.hidden = true;
+            chartScale.hidden = true;
             status.hidden = false;
             if (ticker) {
                 averageResponse.textContent = '—';

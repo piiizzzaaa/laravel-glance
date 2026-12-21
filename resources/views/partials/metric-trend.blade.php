@@ -5,11 +5,9 @@
             -1 => 'down',
             default => 'flat',
         };
-        [$comparisonFrom, $comparisonTo] = $filters->comparison();
-        $range = $locale->date($comparisonFrom->toDateString(), 'L');
-        if (! $comparisonFrom->isSameDay($comparisonTo)) {
-            $range .= ' – '.$locale->date($comparisonTo->toDateString(), 'L');
-        }
+        $hourlyComparison = ($hourlyWindow ?? false) && $filters->customComparison === null;
+        [$comparisonFrom, $comparisonTo] = $hourlyComparison ? $filters->hourComparison() : $filters->comparison();
+        $range = $locale->range($comparisonFrom, $hourlyComparison ? $comparisonTo->endOfHour() : $comparisonTo, $hourlyComparison);
         $description = $locale->text('comparison_'.$direction, ['previous' => $previousLabel ?? $locale->number($previous), 'range' => $range]);
         $hasZeroBaseline = (float) $previous === 0.0;
         $isNew = $hasZeroBaseline && $current > 0;

@@ -3,12 +3,13 @@
 namespace Piiizzzaaa\Glance\Http;
 
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Piiizzzaaa\Glance\PageViews\Geography;
 
 final class DashboardFilters
 {
+    private const DAYS = ['day' => 1, 'week' => 7, 'month' => 30, 'year' => 365];
+
     public const PRESETS = ['day', 'week', 'month', 'year'];
 
     /**
@@ -25,14 +26,15 @@ final class DashboardFilters
         public readonly bool $invalidComparison,
         public readonly ?array $customComparison,
         private readonly array $periodQuery,
-        private readonly CarbonImmutable $periodEnd,
+        private readonly ?CarbonImmutable $hourThrough,
         private readonly CarbonImmutable $today,
     ) {}
 
     /** @param array<string, list<string>> $groups */
     public static function fromRequest(Request $request, array $groups, bool $withGeography = false): self
     {
-        $today = now()->toImmutable()->startOfDay();
+        $now = now()->toImmutable();
+        $today = $now->startOfDay();
         $period = $request->query('period');
         $group = $request->query('group');
         $group = is_string($group) && isset($groups[$group]) ? $group : null;
@@ -57,7 +59,7 @@ final class DashboardFilters
             if ($from !== null && $through !== null && $from <= $through) {
                 return new self('custom', $from, $through, $group, $geo, false, $invalidComparison, $customComparison, [
                     'period' => 'custom', 'from' => $from->toDateString(), 'to' => $through->toDateString(),
-                ], $through, $today);
+                ], null, $today);
             }
 
             $invalid = true;
@@ -65,16 +67,43 @@ final class DashboardFilters
 
         $period = in_array($period, self::PRESETS, true) ? $period : 'week';
         $date = self::parseDate($request->query('date'), $today) ?? $today;
-        [$from, $end] = match ($period) {
-            'day' => [$date, $date],
-            'week' => [$date->startOfWeek(CarbonInterface::MONDAY), $date->endOfWeek(CarbonInterface::SUNDAY)->startOfDay()],
-            'month' => [$date->startOfMonth(), $date->endOfMonth()->startOfDay()],
-            'year' => [$date->startOfYear(), $date->endOfYear()->startOfDay()],
-        };
+        $from = $date->subDays(self::DAYS[$period] - 1)->max($today->setDate(1000, 1, 1));
+        $query = ['period' => $period, 'date' => $date->toDateString()];
+        $hourThrough = null;
+        if ($period === 'day') {
+            $hour = $request->query('hour');
+            if ($date < $today && is_string($hour) && preg_match('/^(?:[0-9]|1[0-9]|2[0-3])$/D', $hour)) {
+                $query['hour'] = $hour;
+                $hourThrough = $date->setHour((int) $hour);
+            } else {
+                $hourThrough = $date->isSameDay($today) ? $now->startOfHour() : $date->setHour(23);
+            }
+        }
 
-        return new self($period, $from, $end->min($today), $group, $geo, $invalid, $invalidComparison, $customComparison, [
-            'period' => $period, 'date' => $date->toDateString(),
-        ], $end, $today);
+        return new self($period, $from, $date, $group, $geo, $invalid, $invalidComparison, $customComparison,
+            $query, $hourThrough, $today);
+    }
+
+    /** @return array{CarbonImmutable, CarbonImmutable}|null */
+    public function hourRange(): ?array
+    {
+        return $this->hourThrough === null ? null : [$this->hourThrough->subUTCHours(23), $this->hourThrough];
+    }
+
+    /** @return array{CarbonImmutable, CarbonImmutable} */
+    public function displayedHourRange(): array
+    {
+        [$from, $through] = $this->hourRange();
+
+        return [$from, $through->endOfHour()->min(now()->toImmutable())];
+    }
+
+    /** @return array{CarbonImmutable, CarbonImmutable}|null */
+    public function hourComparison(): ?array
+    {
+        $range = $this->hourRange();
+
+        return $range === null ? null : [$range[0]->subUTCHours(24), $range[1]->subUTCHours(24)];
     }
 
     private static function parseDate(mixed $value, CarbonImmutable $today): ?CarbonImmutable
@@ -114,20 +143,7 @@ final class DashboardFilters
         }
 
         $previousEnd = $this->from->subDay();
-        $previousStart = match ($this->period) {
-            'week' => $this->from->subWeek(),
-            'month' => $this->from->subMonthNoOverflow(),
-            'year' => $this->from->subYearNoOverflow(),
-            default => $previousEnd->subDays((int) $this->from->diffInDays($this->through)),
-        };
-        if ($this->through < $this->periodEnd) {
-            $previousEnd = match ($this->period) {
-                'week' => $this->through->subWeek(),
-                'month' => $this->through->subMonthNoOverflow(),
-                'year' => $this->through->subYearNoOverflow(),
-                default => $previousEnd,
-            };
-        }
+        $previousStart = $previousEnd->subDays((int) $this->from->diffInDays($this->through));
 
         return $previousStart->year < 1000 ? null : [$previousStart, $previousEnd];
     }
@@ -144,35 +160,28 @@ final class DashboardFilters
     /** @return array<string, string>|null */
     public function adjacent(int $direction): ?array
     {
-        if ($direction > 0 && $this->periodEnd >= $this->today) {
+        if ($direction > 0 && $this->through >= $this->today) {
             return null;
         }
 
-        $date = $direction < 0 ? $this->from->subDay() : $this->periodEnd->addDay();
+        $length = (int) $this->from->diffInDays($this->through) + 1;
+        $date = $direction < 0 ? $this->from->subDay() : $this->through->addDays($length)->min($this->today);
 
         if ($this->period === 'custom') {
-            $length = (int) $this->from->diffInDays($this->periodEnd);
-            $from = $direction < 0 ? $date->subDays($length) : $date;
-            $to = $direction < 0 ? $date : $date->addDays($length)->min($this->today);
+            $from = $direction < 0 ? $date->subDays($length - 1) : $this->through->addDay();
 
-            return $from->year < 1000 ? null : ['from' => $from->toDateString(), 'to' => $to->toDateString()] + $this->query();
+            return $from->year < 1000 ? null : ['from' => $from->toDateString(), 'to' => $date->toDateString()] + $this->query();
         }
 
         if ($date->year < 1000) {
             return null;
         }
 
-        return ['date' => $date->toDateString()] + $this->query();
-    }
+        $query = ['date' => $date->toDateString()];
+        if ($this->hourThrough !== null && $date < $this->today) {
+            $query['hour'] = (string) $this->hourThrough->hour;
+        }
 
-    public function bucketFormat(): string
-    {
-        $days = $this->from->diffInDays($this->through);
-
-        return match (true) {
-            $days > 730 => 'Y',
-            $this->period === 'year', $days >= 45 => 'Y-m',
-            default => 'Y-m-d',
-        };
+        return $query + array_diff_key($this->query(), ['hour' => true]);
     }
 }

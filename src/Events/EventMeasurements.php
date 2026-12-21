@@ -3,8 +3,7 @@
 namespace Piiizzzaaa\Glance\Events;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class EventMeasurements
 {
@@ -42,11 +41,11 @@ final class EventMeasurements
      */
     public function between(CarbonImmutable $from, CarbonImmutable $through, array $definitions): ?array
     {
-        if (! Schema::hasTable('glance_event_measurements')) {
+        if (! GlanceDatabase::schema()->hasTable('glance_event_measurements')) {
             return null;
         }
 
-        $samples = DB::table('glance_event_measurements')
+        $samples = GlanceDatabase::connection()->table('glance_event_measurements')
             ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
             ->whereIn('name', array_keys($definitions))
             ->selectRaw('name, measurement, upper_bound, SUM(occurrences) AS occurrences')

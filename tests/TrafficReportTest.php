@@ -152,7 +152,7 @@ final class TrafficReportTest extends TestCase
                 && $report['days'] === ['2026-12-07' => 6, '2026-12-14' => 4]
                 && $report['topRoutes'] === ['books.show' => 6, 'books.index' => 4])
             ->assertViewHas('unit', 'week')
-            ->assertViewHas('series', fn (array $series): bool => array_column($series, 'value') === [0, 6, 4])
+            ->assertViewHas('series', fn (array $series): bool => array_column($series, 'value') === [0, 0, 0, 0, 6, 4])
             ->assertSee('Browsernutzung im Zeitverlauf')
             ->assertSee('Browserfamilien')
             ->assertSee('Unbekannt')

@@ -5,7 +5,9 @@ namespace Piiizzzaaa\Glance;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\ServiceProvider;
+use Piiizzzaaa\Glance\Console\CopySqliteCommand;
 use Piiizzzaaa\Glance\Console\InstallCommand;
+use Piiizzzaaa\Glance\Console\MigrateCommand;
 use Piiizzzaaa\Glance\Console\PruneCommand;
 use Piiizzzaaa\Glance\Console\RoutesCommand;
 use Piiizzzaaa\Glance\Console\WorkCommand;
@@ -40,7 +42,9 @@ final class GlanceServiceProvider extends ServiceProvider
             }
         });
         $this->app['events']->listen(AnalyticsEvent::class, CountAnalyticsEvent::class);
-        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        if (in_array(GlanceDatabase::connectionName(), [null, config('database.default')], true)) {
+            $this->loadMigrationsFrom(GlanceDatabase::migrationsPath());
+        }
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'glance');
 
         if ($this->app->make(PageViewDimensions::class)->hasClientDimensions()) {
@@ -57,7 +61,10 @@ final class GlanceServiceProvider extends ServiceProvider
                 __DIR__.'/../config/glance.php' => $this->app->configPath('glance.php'),
             ], 'glance-config');
 
-            $this->commands([InstallCommand::class, WorkCommand::class, RoutesCommand::class, PruneCommand::class]);
+            $this->commands([
+                InstallCommand::class, MigrateCommand::class, CopySqliteCommand::class,
+                WorkCommand::class, RoutesCommand::class, PruneCommand::class,
+            ]);
         }
     }
 }

@@ -3,8 +3,7 @@
 namespace Piiizzzaaa\Glance\PageViews;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class PageViewPerformance
 {
@@ -15,7 +14,7 @@ final class PageViewPerformance
      */
     public function between(CarbonImmutable $from, CarbonImmutable $through, array $routeNames, array $visibleTargets): array
     {
-        if ($routeNames === [] || ! Schema::hasTable('glance_page_view_performance')) {
+        if ($routeNames === [] || ! GlanceDatabase::schema()->hasTable('glance_page_view_performance')) {
             return [];
         }
 
@@ -27,7 +26,7 @@ final class PageViewPerformance
         foreach (array_chunk($routeNames, 300) as $routes) {
             $paths = array_merge([''], ...array_values(array_intersect_key($pathsByRoute, array_fill_keys($routes, true))));
             foreach (array_chunk(array_unique($paths), 500) as $pathChunk) {
-                $rows = DB::table('glance_page_view_performance')
+                $rows = GlanceDatabase::connection()->table('glance_page_view_performance')
                     ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
                     ->whereIn('route', $routes)
                     ->whereIn('path', $pathChunk)

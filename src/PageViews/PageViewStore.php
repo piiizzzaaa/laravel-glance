@@ -4,10 +4,9 @@ namespace Piiizzzaaa\Glance\PageViews;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class PageViewStore
 {
@@ -118,11 +117,11 @@ final class PageViewStore
     private function pageViewsQuery(?array $countries = null): ?Builder
     {
         $table = $countries === null ? 'glance_page_views' : 'glance_page_view_route_dimensions';
-        if (! Schema::hasTable($table)) {
+        if (! GlanceDatabase::schema()->hasTable($table)) {
             return null;
         }
 
-        return $countries === null ? DB::table($table) : DB::table($table)
+        return $countries === null ? GlanceDatabase::connection()->table($table) : GlanceDatabase::connection()->table($table)
             ->where('dimension', Geography::DIMENSION)
             ->whereIn('value', $countries);
     }

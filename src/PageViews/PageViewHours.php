@@ -3,11 +3,46 @@
 namespace Piiizzzaaa\Glance\PageViews;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Piiizzzaaa\Glance\GlanceDatabase;
 
 final class PageViewHours
 {
+    /**
+     * @param  (callable(string): bool)|null  $includesRoute
+     * @return array{totals: array<string, int>, counts: array<string, int|null>}|null
+     */
+    public function report(CarbonImmutable $from, CarbonImmutable $through, ?callable $includesRoute, bool $requireCoverage = false): ?array
+    {
+        $first = $this->firstObservation();
+        $firstKey = $first === null ? null : sprintf('%s %02d', $first->day, $first->hour);
+        if ($firstKey === null || $firstKey > $through->format('Y-m-d H')
+            || ($requireCoverage && $firstKey > $from->format('Y-m-d H'))) {
+            return null;
+        }
+
+        $counts = [];
+        for ($hour = $from; $hour <= $through; $hour = $hour->addUTCHours()) {
+            // The stored local hour is shared by both occurrences when clocks go back.
+            $key = $hour->format('Y-m-d H');
+            $counts[$key] = $key < $firstKey ? null : 0;
+        }
+
+        $totals = [];
+        $rows = GlanceDatabase::connection()->table('glance_page_view_hours')
+            ->whereBetween('day', [$from->toDateString(), $through->toDateString()])
+            ->cursor();
+        foreach ($rows as $row) {
+            $key = sprintf('%s %02d', $row->day, $row->hour);
+            if (isset($counts[$key]) && ($includesRoute === null || $includesRoute($row->route))) {
+                $counts[$key] += (int) $row->views;
+                $totals[$row->route] = ($totals[$row->route] ?? 0) + (int) $row->views;
+            }
+        }
+        arsort($totals);
+
+        return ['totals' => $totals, 'counts' => $counts];
+    }
+
     /** @param  list<string>|null  $routes
      * @return array<int, int|null>|null
      */
@@ -74,8 +109,8 @@ final class PageViewHours
 
     private function firstObservation(): ?object
     {
-        return Schema::hasTable('glance_page_view_hours')
-            ? DB::table('glance_page_view_hours')->orderBy('day')->orderBy('hour')->first(['day', 'hour'])
+        return GlanceDatabase::schema()->hasTable('glance_page_view_hours')
+            ? GlanceDatabase::connection()->table('glance_page_view_hours')->orderBy('day')->orderBy('hour')->first(['day', 'hour'])
             : null;
     }
 
@@ -84,7 +119,7 @@ final class PageViewHours
      */
     private function totals(CarbonImmutable $from, CarbonImmutable $through, ?array $routes): array
     {
-        $query = DB::table('glance_page_view_hours')->whereBetween('day', [$from->toDateString(), $through->toDateString()]);
+        $query = GlanceDatabase::connection()->table('glance_page_view_hours')->whereBetween('day', [$from->toDateString(), $through->toDateString()]);
 
         if ($routes !== null) {
             $query->whereIn('route', $routes);
