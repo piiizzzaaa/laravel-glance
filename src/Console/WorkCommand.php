@@ -3,6 +3,7 @@
 namespace Piiizzzaaa\Glance\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Piiizzzaaa\Glance\Counters\CounterBuffer;
 use Piiizzzaaa\Glance\Counters\CounterStore;
@@ -26,7 +27,15 @@ final class WorkCommand extends Command
                     $batch = $buffer->claim($scope);
 
                     if ($batch !== null) {
-                        $store->store($scope, $batch['id'], $batch['counts'], $batch['claimedAt']);
+                        try {
+                            $store->store($scope, $batch['id'], $batch['counts'], $batch['claimedAt']);
+                        } catch (Throwable $exception) {
+                            // A failed commit can leave an open SQLite transaction on this worker's connection.
+                            DB::purge();
+
+                            throw $exception;
+                        }
+
                         $buffer->acknowledge($scope, $batch['id']);
                     }
                 } catch (Throwable $exception) {
